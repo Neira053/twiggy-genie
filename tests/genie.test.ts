@@ -15,6 +15,7 @@ import { POST as chatRoute } from "@/app/api/chat/route";
 import { SESSION_COOKIE, createSessionJwt } from "@/lib/auth/session";
 import { issueToken } from "@/lib/auth/tokens";
 import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
+import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId } from "@/lib/genie/model";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -357,18 +358,61 @@ describe("POST /api/chat", () => {
     for (const body of bad) expect((await chat(body, { cookie })).status, JSON.stringify(body).slice(0, 60)).toBe(400);
   });
 
-  it("answers 503 when no Gemini key is configured", async () => {
-    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
+  it("answers 503 when Genie has no model access", async () => {
+    for (const k of ["GOOGLE_GENERATIVE_AI_API_KEY", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "VERCEL"])
+      vi.stubEnv(k, "");
     const cookie = await sessionCookieFor(await makeUser({ diet: "veg", city: "Pune" }));
     const res = await chat({ messages: [userMessage("hi")] }, { cookie });
     expect(res.status).toBe(503);
   });
 
   it(`rate-limits a user to ${GENIE_TURNS_PER_MINUTE} turns a minute`, async () => {
-    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key-never-used");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key-never-used");
     const u = await makeUser({ diet: "veg", city: "Pune" });
     for (let i = 0; i < GENIE_TURNS_PER_MINUTE; i++) await issueToken(u.id, "genie", 600);
     const res = await chat({ messages: [userMessage("hi")] }, { cookie: await sessionCookieFor(u) });
     expect(res.status).toBe(429);
+  });
+});
+
+// ---------- Which model Genie uses ----------
+
+describe("genie model selection", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const clear = () => {
+    for (const k of [
+      "GENIE_MODEL",
+      "GOOGLE_GENERATIVE_AI_API_KEY",
+      "AI_GATEWAY_API_KEY",
+      "VERCEL_OIDC_TOKEN",
+      "VERCEL",
+    ])
+      vi.stubEnv(k, "");
+  };
+
+  it("defaults to Claude via the AI Gateway", () => {
+    clear();
+    expect(genieModelId()).toBe(DEFAULT_GENIE_MODEL);
+    expect(DEFAULT_GENIE_MODEL).toMatch(/^anthropic\//);
+  });
+
+  it("is configured on Vercel (OIDC) or with a gateway key, not otherwise", () => {
+    clear();
+    expect(genieConfigured()).toBe(false);
+    vi.stubEnv("VERCEL", "1");
+    expect(genieConfigured()).toBe(true);
+    clear();
+    vi.stubEnv("AI_GATEWAY_API_KEY", "gw-key");
+    expect(genieConfigured()).toBe(true);
+  });
+
+  it("uses a Gemini key only for Google models", () => {
+    clear();
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "g-key");
+    expect(genieConfigured()).toBe(false); // default model is Anthropic: a Gemini key doesn't help
+    vi.stubEnv("GENIE_MODEL", "google/gemini-3.8-flash");
+    expect(genieConfigured()).toBe(true);
   });
 });

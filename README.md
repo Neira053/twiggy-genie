@@ -6,7 +6,7 @@ Order food from any AI assistant, over MCP. Three pieces in one Next.js app:
 
 1. **Twiggy Commerce API**: restaurants, menus, carts, orders, order-status simulator (`/api/*`)
 2. **Twiggy MCP server**: `/mcp`, Streamable HTTP, one bearer token per user
-3. **Genie**: Twiggy's own web chat agent (Gemini), built on the same MCP tools
+3. **Genie**: Twiggy's own web chat agent (Claude via Vercel AI Gateway by default), built on the same MCP tools
 
 > Status: commerce API, MCP server and Genie are built and tested. Evals, deployment notes and ARCHITECTURE.md come next.
 
@@ -91,9 +91,18 @@ How it works:
 - **Ask vs act** is guided by the system prompt (`src/lib/genie/prompt.ts`): act on any food signal, ask exactly one question only when there's nothing to search on.
 - **Limits:** 10 Genie turns per user per minute, 2,000 characters per message, 10 tool steps per turn.
 
-Set `GOOGLE_GENERATIVE_AI_API_KEY` (and optionally `GENIE_MODEL`) to enable it; without a key `/api/chat` answers `503`.
+**Model.** Genie uses `anthropic/claude-haiku-5.5` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). Deployed on Vercel it authenticates with the project's OIDC token, so there is no API key to manage. Locally, set `AI_GATEWAY_API_KEY`. Switch models with `GENIE_MODEL` (e.g. `google/gemini-3.8-flash`); for Google models you can use your own `GOOGLE_GENERATIVE_AI_API_KEY` instead of the gateway. With no model access `/api/chat` answers `503`.
 
 The chat UI components come from Vercel's AI Elements and shadcn/ui (Apache-2.0), copied into `src/components/ai-elements` and `src/components/ui`.
+
+## Deploy (Vercel + Neon)
+
+1. In Vercel: **Add New → Project**, import this repo.
+2. Add a Neon Postgres database to the project from Vercel's Storage / Marketplace tab. It sets `DATABASE_URL` (pooled; used by the app) and a direct URL (used for migrations when present as `DATABASE_URL_UNPOOLED`).
+3. Add environment variables: `SESSION_SECRET` (a long random string, e.g. `openssl rand -base64 32`). Optional: `GENIE_MODEL`, `SIM_SPEED` (default 10), `CONFIRMATION_TTL_SECONDS` (default 300).
+4. Deploy. The build (`vercel.json`) applies the migrations and seeds the 120 restaurants / 3,000 dishes before building, so a fresh database is ready on the first deploy.
+
+Genie needs no extra setup on Vercel: AI Gateway uses the project's OIDC token.
 
 ## Run locally
 
@@ -112,13 +121,13 @@ npm run verify                                       # the full pipeline 3 times
 E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP tests against a running server
 ```
 
-| Suite                       | Tests | What it covers                                                                                                                           |
-| --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids |
-| `tests/commerce.test.ts`    | 34    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                           |
-| `tests/genie.test.ts`       | 42    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` limits   |
-| `tests/e2e/api.e2e.test.ts` | 71    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                       |
-| `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                 |
+| Suite                       | Tests | What it covers                                                                                                                                       |
+| --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids             |
+| `tests/commerce.test.ts`    | 34    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                                       |
+| `tests/genie.test.ts`       | 45    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` limits, model choice |
+| `tests/e2e/api.e2e.test.ts` | 71    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                   |
+| `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                             |
 
 CI runs all of them on every push (see the badge above). The schema is managed with Drizzle migrations (`npm run db:generate` after changing `src/db/schema.ts`); CHECK constraints keep impossible values (quantity 0 or 50, spice 9) out of the database even if application code has a bug.
 

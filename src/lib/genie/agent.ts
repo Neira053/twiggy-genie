@@ -7,23 +7,16 @@
  * Used by the chat route (streamed to the browser) and by the eval script.
  */
 import { createMCPClient } from "@ai-sdk/mcp";
-import { google } from "@ai-sdk/google";
 import { isStepCount, streamText, type LanguageModel, type ModelMessage } from "ai";
 import type { User } from "@/db/schema";
 import { issueToken, revokeToken } from "@/lib/auth/tokens";
 import { withConfirmationGate } from "./gated-tools";
+import { genieModel } from "./model";
 import { buildSystemPrompt } from "./prompt";
 
 /** Long enough for search -> menu -> several cart edits -> preview in one turn. */
 const MAX_STEPS = 10;
 const TURN_TOKEN_TTL_SECONDS = 600;
-
-// Default Gemini model; override with GENIE_MODEL.
-export const DEFAULT_GENIE_MODEL = "gemini-3.5-flash";
-
-export function genieModel(): LanguageModel {
-  return google(process.env.GENIE_MODEL || DEFAULT_GENIE_MODEL);
-}
 
 export type GenieTurnOptions = {
   user: User;

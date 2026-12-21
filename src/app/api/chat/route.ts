@@ -8,6 +8,7 @@ import { authenticate } from "@/lib/auth/context";
 import { CommerceError } from "@/lib/errors";
 import { errorResponse, parseBody } from "@/lib/http";
 import { runGenieTurn } from "@/lib/genie/agent";
+import { genieConfigured } from "@/lib/genie/model";
 import { assertGenieRateLimit } from "@/lib/genie/rate-limit";
 
 export const maxDuration = 60;
@@ -41,8 +42,11 @@ export async function POST(req: Request) {
     });
     assertValidLastMessage(uiMessages);
 
-    if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-      throw new CommerceError("SERVICE_UNAVAILABLE", "Genie isn't configured on this server (no Gemini API key).");
+    if (!genieConfigured()) {
+      throw new CommerceError(
+        "SERVICE_UNAVAILABLE",
+        "Genie has no model access here: deploy on Vercel (AI Gateway) or set AI_GATEWAY_API_KEY.",
+      );
     }
     await assertGenieRateLimit(ctx.user.id);
 

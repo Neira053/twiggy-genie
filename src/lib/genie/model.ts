@@ -1,0 +1,34 @@
+/**
+ * Which LLM Genie uses.
+ *
+ * Default: Claude through Vercel AI Gateway. Deployed on Vercel, the gateway
+ * authenticates with the project's OIDC token, so there is no API key to create,
+ * share or leak. Elsewhere, set AI_GATEWAY_API_KEY.
+ *
+ * GENIE_MODEL switches the model, e.g. "google/gemini-3.8-flash". For a Google
+ * model with GOOGLE_GENERATIVE_AI_API_KEY set, Genie calls Gemini directly instead.
+ */
+import { google } from "@ai-sdk/google";
+import { gateway, type LanguageModel } from "ai";
+
+export const DEFAULT_GENIE_MODEL = "anthropic/claude-haiku-5.5";
+
+export function genieModelId(): string {
+  return process.env.GENIE_MODEL?.trim() || DEFAULT_GENIE_MODEL;
+}
+
+/** True when the model is Google's and the user brought their own Gemini key. */
+function usesDirectGemini(modelId: string): boolean {
+  return Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY) && (modelId.startsWith("google/") || !modelId.includes("/"));
+}
+
+export function genieModel(): LanguageModel {
+  const id = genieModelId();
+  return usesDirectGemini(id) ? google(id.replace(/^google\//, "")) : gateway(id);
+}
+
+/** Can Genie reach a model here? (On Vercel the gateway uses OIDC, so no key is needed.) */
+export function genieConfigured(): boolean {
+  if (usesDirectGemini(genieModelId())) return true;
+  return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
+}
