@@ -1,0 +1,374 @@
+/**
+ * Genie: the confirmation gate on its own, then full agent turns with a scripted
+ * model talking to the real /mcp route (in-process, real auth and database).
+ */
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
+import { db, sql } from "@/db";
+import { apiTokens, orders, type User } from "@/db/schema";
+import { createEvalUser, EvalProfileInput } from "@/lib/commerce/users";
+import { checkOrderConfirmation, isAffirmative, toolData } from "@/lib/genie/confirmation";
+import { runGenieTurn } from "@/lib/genie/agent";
+import { POST as mcpRoute } from "@/app/mcp/route";
+import { POST as chatRoute } from "@/app/api/chat/route";
+import { SESSION_COOKIE, createSessionJwt } from "@/lib/auth/session";
+import { issueToken } from "@/lib/auth/tokens";
+import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
+import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
+
+afterAll(async () => {
+  await sql.end();
+});
+
+// ---------- isAffirmative ----------
+
+describe("isAffirmative", () => {
+  it.each([
+    "yes",
+    "Yes!",
+    "yes please",
+    "ok",
+    "Okay, place it",
+    "go ahead",
+    "haan",
+    "haan kar do",
+    "theek hai",
+    "👍",
+    "Yes, place the order",
+  ])("treats %j as yes", (text) => expect(isAffirmative(text)).toBe(true));
+  it.each([
+    "no",
+    "wait",
+    "yes but make it two",
+    "not yet",
+    "maybe",
+    "what's the total?",
+    "thanks",
+    "nahi",
+    "cancel it",
+    "yes, add a coke",
+    "",
+  ])("does not treat %j as yes", (text) => expect(isAffirmative(text)).toBe(false));
+});
+
+// ---------- The gate on hand-written conversations ----------
+
+const previewResult = (id: string, highValue = false): ModelMessage => ({
+  role: "tool",
+  content: [
+    {
+      type: "tool-result",
+      toolCallId: "p1",
+      toolName: "preview_order",
+      output: {
+        type: "json",
+        value: {
+          content: [{ type: "text", text: "{}" }],
+          structuredContent: {
+            confirmation_id: id,
+            total: highValue ? 2401 : 343,
+            requires_high_value_confirmation: highValue,
+          },
+        },
+      },
+    },
+  ],
+});
+const user = (text: string): ModelMessage => ({ role: "user", content: text });
+const assistantText = (text: string): ModelMessage => ({ role: "assistant", content: [{ type: "text", text }] });
+const assistantCall = (toolName: string): ModelMessage => ({
+  role: "assistant",
+  content: [{ type: "tool-call", toolCallId: "c", toolName, input: {} }],
+});
+
+describe("checkOrderConfirmation", () => {
+  it("blocks when there was no preview", () => {
+    expect(checkOrderConfirmation([user("order a dosa"), user("yes")]).allowed).toBe(false);
+  });
+
+  it("blocks preview + place in the same turn (the user never saw the summary)", () => {
+    const msgs = [user("dosa please"), assistantCall("preview_order"), previewResult("cnf_a")];
+    expect(checkOrderConfirmation(msgs)).toMatchObject({ allowed: false });
+  });
+
+  it("allows after the user says yes, using the previewed id", () => {
+    const msgs = [
+      user("dosa"),
+      assistantCall("preview_order"),
+      previewResult("cnf_a"),
+      assistantText("Place it?"),
+      user("yes"),
+    ];
+    expect(checkOrderConfirmation(msgs)).toEqual({ allowed: true, confirmationId: "cnf_a", highValue: false });
+  });
+
+  it("blocks when the reply is an edit, not a yes", () => {
+    const msgs = [
+      assistantCall("preview_order"),
+      previewResult("cnf_a"),
+      assistantText("Place it?"),
+      user("make it two"),
+    ];
+    expect(checkOrderConfirmation(msgs).allowed).toBe(false);
+  });
+
+  it("blocks when the cart changed after the preview", () => {
+    const msgs = [assistantCall("preview_order"), previewResult("cnf_a"), user("yes"), assistantCall("add_to_cart")];
+    expect(checkOrderConfirmation(msgs).allowed).toBe(false);
+  });
+
+  it("uses the newest preview", () => {
+    const msgs = [previewResult("cnf_old"), user("yes"), previewResult("cnf_new"), user("yes")];
+    expect(checkOrderConfirmation(msgs)).toMatchObject({ allowed: true, confirmationId: "cnf_new" });
+  });
+
+  it("needs two yeses above ₹2,000", () => {
+    const once = [previewResult("cnf_big", true), assistantText("Place it?"), user("yes")];
+    expect(checkOrderConfirmation(once).allowed).toBe(false);
+    const twice = [...once, assistantText("Just to confirm, ₹2,401?"), user("yes")];
+    expect(checkOrderConfirmation(twice)).toEqual({ allowed: true, confirmationId: "cnf_big", highValue: true });
+  });
+
+  it("ignores a failed preview", () => {
+    const failed: ModelMessage = {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "p",
+          toolName: "preview_order",
+          output: { type: "error-text", value: "CART_EMPTY" },
+        },
+      ],
+    };
+    expect(checkOrderConfirmation([failed, user("yes")]).allowed).toBe(false);
+  });
+
+  it("reads tool data from text-encoded MCP results too", () => {
+    const text = {
+      type: "text",
+      value: JSON.stringify({ content: [{ type: "text", text: '{"confirmation_id":"cnf_t"}' }] }),
+    };
+    expect(toolData(text)).toEqual({ confirmation_id: "cnf_t" });
+  });
+});
+
+// ---------- The browser path: UI messages from useChat -> model messages -> gate ----------
+
+describe("gate with UI messages (what the chat route receives)", () => {
+  const previewPart = {
+    type: "dynamic-tool" as const,
+    toolName: "preview_order",
+    toolCallId: "p1",
+    state: "output-available" as const,
+    input: {},
+    output: {
+      content: [{ type: "text", text: '{"confirmation_id":"cnf_ui"}' }],
+      structuredContent: { confirmation_id: "cnf_ui", requires_high_value_confirmation: false },
+    },
+  };
+  const history = (reply: string): UIMessage[] => [
+    { id: "1", role: "user", parts: [{ type: "text", text: "dosa please" }] },
+    { id: "2", role: "assistant", parts: [previewPart, { type: "text", text: "Shall I place this order?" }] },
+    { id: "3", role: "user", parts: [{ type: "text", text: reply }] },
+  ];
+
+  it("finds the preview and the yes after conversion", async () => {
+    const decision = checkOrderConfirmation(await convertToModelMessages(history("yes")));
+    expect(decision).toEqual({ allowed: true, confirmationId: "cnf_ui", highValue: false });
+  });
+
+  it("still blocks a non-yes reply after conversion", async () => {
+    expect(checkOrderConfirmation(await convertToModelMessages(history("hmm, what about dessert?"))).allowed).toBe(
+      false,
+    );
+  });
+});
+
+// ---------- Full agent turns through the real MCP route ----------
+
+/** Routes Genie's MCP traffic to the /mcp handler in this process. */
+const mcpFetch: typeof fetch = async (input, init) => mcpRoute(new Request(input, init));
+
+async function makeUser(profile: Record<string, unknown>): Promise<User> {
+  return (await createEvalUser(EvalProfileInput.parse(profile))).user;
+}
+
+type ToolOutcome = { tool: string; output: unknown };
+
+/** Runs one Genie turn and returns the conversation (with Genie's reply) plus what each tool returned. */
+async function turn(u: User, history: ModelMessage[], userText: string, script: ScriptedStep[]) {
+  const messages: ModelMessage[] = [...history, { role: "user", content: userText }];
+  const result = await runGenieTurn({
+    user: u,
+    messages,
+    baseUrl: "http://twiggy.test",
+    model: scriptedModel(script),
+    mcpFetch,
+  });
+  await result.consumeStream();
+  const responseMessages = await result.responseMessages; // every step's messages, not just the last
+  const outcomes: ToolOutcome[] = (await result.steps).flatMap((s) =>
+    s.toolResults.map((r) => ({ tool: r.toolName, output: r.output })),
+  );
+  return { history: [...messages, ...responseMessages], outcomes, text: await result.text };
+}
+
+/** The error code inside an MCP-style tool result ({content: [{text: '{"error":{"code":...}}'}]}). */
+function errorCodeOf(output: unknown): string | undefined {
+  const text = (output as { content?: { text?: string }[] })?.content?.[0]?.text;
+  try {
+    return text ? JSON.parse(text).error?.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const ordersOf = (u: User) => db.select().from(orders).where(eq(orders.userId, u.id));
+
+describe("Genie agent turns (scripted model, real MCP server)", () => {
+  it("won't place an order in the same turn as the preview, then places it after a yes", async () => {
+    const u = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+
+    // Turn 1: the model tries to rush: add, preview and place in one go.
+    const t1 = await turn(u, [], "one mysore masala dosa", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001" } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "cnf_made_up" } }] },
+      { text: "Here's your order: 1 x Mysore Masala Dosa, ₹343. Shall I place it?" },
+    ]);
+    const blocked = t1.outcomes.find((o) => o.tool === "place_order");
+    expect(errorCodeOf(blocked?.output)).toBe("USER_CONFIRMATION_REQUIRED");
+    expect(await ordersOf(u)).toHaveLength(0);
+
+    // Turn 2: the user says yes; the model passes a wrong id, the gate uses the previewed one.
+    const t2 = await turn(u, t1.history, "yes", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "cnf_wrong" } }] },
+      { text: "Done! Your order is placed." },
+    ]);
+    expect(JSON.stringify(t2.outcomes[0].output)).toMatch(/"status":"PLACED"/);
+    expect(await ordersOf(u)).toHaveLength(1);
+  });
+
+  it("asks again above ₹2,000: one yes isn't enough", async () => {
+    const u = await makeUser({ diet: "veg", city: "Pune" });
+    const menu = await turn(u, [], "10 paneer biryanis", [
+      { toolCalls: [{ name: "search_restaurants", input: { query: "paneer biryani", limit: 1 } }] },
+      { text: "Found some." },
+    ]);
+    const search = menu.outcomes[0].output as {
+      structuredContent?: { results: { top_matches: { dish_id: string }[] }[] };
+    };
+    const dishId = search.structuredContent!.results[0].top_matches[0].dish_id;
+
+    const t1 = await turn(u, menu.history, "yes add 10 of the first one", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: dishId, quantity: 10 } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { text: "That's over ₹2,000. Place it?" },
+    ]);
+    const firstYes = await turn(u, t1.history, "yes", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "x", confirm_high_value: true } }] },
+      { text: "Just to confirm the total?" },
+    ]);
+    expect(errorCodeOf(firstYes.outcomes[0].output)).toBe("USER_CONFIRMATION_REQUIRED");
+    expect(await ordersOf(u)).toHaveLength(0);
+
+    const secondYes = await turn(u, firstYes.history, "yes", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "x" } }] },
+      { text: "Placed." },
+    ]);
+    expect(JSON.stringify(secondYes.outcomes[0].output)).toMatch(/"status":"PLACED"/);
+  });
+
+  it("an edit after the preview needs a fresh preview and a fresh yes", async () => {
+    const u = await makeUser({ diet: "veg", city: "Bengaluru" });
+    const t1 = await turn(u, [], "a mysore masala dosa", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001" } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { text: "Place it?" },
+    ]);
+    const t2 = await turn(u, t1.history, "make it two", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001", quantity: 2, mode: "set" } }] },
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "x" } }] },
+      { text: "Updated." },
+    ]);
+    expect(errorCodeOf(t2.outcomes.find((o) => o.tool === "place_order")?.output)).toBe("USER_CONFIRMATION_REQUIRED");
+    expect(JSON.stringify(t2.outcomes[0].output)).toMatch(/"item_count":2/);
+    expect(await ordersOf(u)).toHaveLength(0);
+  });
+
+  it("server guardrails still apply to Genie (allergen)", async () => {
+    const u = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    const t = await turn(u, [], "lemon rice", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0010" } }] },
+      { text: "Sorry, that has peanuts." },
+    ]);
+    expect(errorCodeOf(t.outcomes[0].output)).toBe("ALLERGEN_VIOLATION");
+  });
+
+  it("revokes the per-turn MCP token when the turn ends", async () => {
+    const u = await makeUser({ diet: "veg", city: "Bengaluru" });
+    await turn(u, [], "hi", [{ text: "Hello! What would you like to eat?" }]);
+    const tokens = await db
+      .select()
+      .from(apiTokens)
+      .where(and(eq(apiTokens.userId, u.id), eq(apiTokens.label, "genie")));
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0].revokedAt).not.toBeNull();
+    expect(tokens[0].expiresAt).not.toBeNull();
+  });
+});
+
+// ---------- /api/chat edge cases (no LLM call needed) ----------
+
+describe("POST /api/chat", () => {
+  async function sessionCookieFor(u: User) {
+    return `${SESSION_COOKIE}=${await createSessionJwt(u.id)}`;
+  }
+  const userMessage = (text: string) => ({ id: "u1", role: "user", parts: [{ type: "text", text }] });
+  const chat = (body: unknown, headers: Record<string, string> = {}) =>
+    chatRoute(
+      new Request("http://twiggy.test/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("needs a signed-in session (a bearer token is not enough)", async () => {
+    const { token } = await createEvalUser(EvalProfileInput.parse({ diet: "veg", city: "Pune" }));
+    expect((await chat({ messages: [userMessage("hi")] })).status).toBe(401);
+    expect((await chat({ messages: [userMessage("hi")] }, { authorization: `Bearer ${token}` })).status).toBe(401);
+  });
+
+  it("rejects malformed or unreasonable conversations with 400", async () => {
+    const cookie = await sessionCookieFor(await makeUser({ diet: "veg", city: "Pune" }));
+    const bad = [
+      { messages: "hi" },
+      { messages: [] },
+      { messages: [{ role: "user" }] },
+      { messages: [{ id: "a1", role: "assistant", parts: [{ type: "text", text: "hello" }] }] },
+      { messages: [userMessage("x".repeat(2001))] },
+    ];
+    for (const body of bad) expect((await chat(body, { cookie })).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+  });
+
+  it("answers 503 when no Gemini key is configured", async () => {
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
+    const cookie = await sessionCookieFor(await makeUser({ diet: "veg", city: "Pune" }));
+    const res = await chat({ messages: [userMessage("hi")] }, { cookie });
+    expect(res.status).toBe(503);
+  });
+
+  it(`rate-limits a user to ${GENIE_TURNS_PER_MINUTE} turns a minute`, async () => {
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key-never-used");
+    const u = await makeUser({ diet: "veg", city: "Pune" });
+    for (let i = 0; i < GENIE_TURNS_PER_MINUTE; i++) await issueToken(u.id, "genie", 600);
+    const res = await chat({ messages: [userMessage("hi")] }, { cookie: await sessionCookieFor(u) });
+    expect(res.status).toBe(429);
+  });
+});

@@ -189,3 +189,5 @@ export async function updateProfile(user: User, patch: z.infer<typeof ProfilePat
   const [updated] = await db.update(users).set(next).where(eq(users.id, user.id)).returning();
   return updated;
 }
+
+export type Profile = ReturnType<typeof profileView>;

@@ -1,0 +1,181 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { ArrowLeftIcon, CopyIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ALLERGENS, DIETS } from "@/lib/diet";
+import { CITIES } from "@/lib/config";
+import type { Profile } from "@/lib/commerce/users";
+
+const selectClass =
+  "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+function ProfileCard({ profile }: { profile: Profile }) {
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPending(true);
+    const form = new FormData(e.currentTarget);
+    const res = await fetch("/api/me", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: form.get("name"),
+        city: form.get("city"),
+        diet: form.get("diet"),
+        allergens: form.getAll("allergens"),
+        default_budget: Number(form.get("default_budget")),
+        address_line: form.get("address_line"),
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    setMessage(
+      res.ok
+        ? { ok: true, text: "Saved. Genie will use this from your next message." }
+        : { ok: false, text: data?.error?.details?.issues?.[0]?.message ?? data?.error?.message ?? "Couldn't save." },
+    );
+    setPending(false);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Profile</CardTitle>
+        <CardDescription>Twiggy enforces your diet and allergens on every order, from any assistant.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" name="name" defaultValue={profile.name} required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="default_budget">Usual budget (₹)</Label>
+              <Input
+                id="default_budget"
+                name="default_budget"
+                type="number"
+                min={50}
+                defaultValue={profile.default_budget}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="city">City</Label>
+              <select id="city" name="city" className={selectClass} defaultValue={profile.city}>
+                {CITIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="diet">Diet</Label>
+              <select id="diet" name="diet" className={selectClass} defaultValue={profile.diet}>
+                {DIETS.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="address_line">Delivery address</Label>
+            <Input id="address_line" name="address_line" defaultValue={profile.address_line} minLength={3} required />
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Allergens</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {ALLERGENS.map((a) => (
+                <label key={a} className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    name="allergens"
+                    value={a}
+                    defaultChecked={profile.allergens.includes(a)}
+                    className="accent-primary"
+                  />
+                  {a.replace("_", " ")}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {message && <p className={`text-sm ${message.ok ? "text-green-700" : "text-destructive"}`}>{message.text}</p>}
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving..." : "Save"}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function McpCard({ mcpUrl }: { mcpUrl: string }) {
+  const [token, setToken] = useState<string | null>(null);
+
+  async function createToken() {
+    const res = await fetch("/api/me/tokens", { method: "POST" });
+    if (res.ok) setToken((await res.json()).token);
+  }
+
+  const cursorConfig = JSON.stringify(
+    { mcpServers: { twiggy: { url: mcpUrl, headers: { Authorization: `Bearer ${token ?? "<token>"}` } } } },
+    null,
+    2,
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Use Twiggy from other assistants</CardTitle>
+        <CardDescription>
+          Connect Claude Desktop, Cursor or any MCP client to <code className="text-foreground">{mcpUrl}</code> with a
+          personal token. Creating a new token turns off the old one.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Button variant="outline" onClick={createToken}>
+          {token ? "Create a new token" : "Create token"}
+        </Button>
+        {token && (
+          <>
+            <p className="text-sm text-muted-foreground">Copy it now; it won&apos;t be shown again.</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 truncate rounded-md bg-muted px-2 py-1.5 text-xs">{token}</code>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Copy token"
+                onClick={() => navigator.clipboard.writeText(token)}
+              >
+                <CopyIcon className="size-4" />
+              </Button>
+            </div>
+          </>
+        )}
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Cursor (~/.cursor/mcp.json)</p>
+          <pre className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{cursorConfig}</pre>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function SettingsForm({ profile, mcpUrl }: { profile: Profile; mcpUrl: string }) {
+  return (
+    <main className="mx-auto max-w-2xl space-y-6 p-4 sm:p-8">
+      <Button asChild variant="ghost" size="sm">
+        <Link href="/">
+          <ArrowLeftIcon className="size-4" /> Back to Genie
+        </Link>
+      </Button>
+      <ProfileCard profile={profile} />
+      <McpCard mcpUrl={mcpUrl} />
+    </main>
+  );
+}

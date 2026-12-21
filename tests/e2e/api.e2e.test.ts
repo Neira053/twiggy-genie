@@ -504,3 +504,30 @@ describe("H. Edge cases (second QA pass)", () => {
     expect(unknown / known).toBeGreaterThan(0.5);
   });
 });
+
+describe("I. Genie web app routes", () => {
+  it("sends signed-out visitors to the login page", async () => {
+    for (const path of ["/", "/settings"]) {
+      const res = await fetch(`${process.env.E2E_BASE_URL ?? "http://localhost:3000"}${path}`, { redirect: "manual" });
+      expect(res.status, path).toBe(307);
+      expect(res.headers.get("location"), path).toMatch(/\/login$/);
+    }
+  });
+
+  it("serves the login and signup pages", async () => {
+    for (const path of ["/login", "/signup"]) {
+      const res = await fetch(`${process.env.E2E_BASE_URL ?? "http://localhost:3000"}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(await res.text(), path).toContain("Twiggy");
+    }
+  });
+
+  it("protects the chat endpoint", async () => {
+    expect((await api("/api/chat", { json: { messages: [] } })).status).toBe(401);
+    const signup = await api("/api/auth/signup", {
+      json: { email: `chat.${Date.now()}@example.com`, password: "long-enough", city: "Pune" },
+    });
+    const cookie = sessionCookie(signup.headers);
+    expect((await api("/api/chat", { cookie, json: { messages: "nope" } })).status).toBe(400);
+  });
+});

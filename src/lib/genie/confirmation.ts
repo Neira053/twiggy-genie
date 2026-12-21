@@ -1,0 +1,209 @@
+/**
+ * Genie's "wait for yes" rule, enforced in code.
+ *
+ * Before Genie's place_order tool runs, this looks at the conversation itself
+ * (not at what the model claims) and allows the call only if:
+ *   1. preview_order succeeded in an EARLIER turn, so the user has seen the summary,
+ *   2. every user message since that preview is a plain "yes" (an edit like
+ *      "yes but make it two" means the preview is stale),
+ *   3. the cart wasn't changed after the preview,
+ *   4. above ₹2,000 the user said yes TWICE (Genie asks again).
+ * The confirmation id used is the one from that preview, whatever the model passed.
+ *
+ * Works on AI SDK ModelMessages, so the chat route and the eval script share it.
+ */
+import type { ModelMessage } from "ai";
+
+export type GateDecision =
+  { allowed: true; confirmationId: string; highValue: boolean } | { allowed: false; reason: string };
+
+// ---------- Is this message a plain "yes"? ----------
+
+// English and Hinglish confirmations, matched against the whole (short) message.
+const YES_PHRASES = [
+  "yes",
+  "yes please",
+  "yep",
+  "yeah",
+  "ya",
+  "yup",
+  "y",
+  "ok",
+  "okay",
+  "ok go",
+  "sure",
+  "confirm",
+  "confirmed",
+  "go ahead",
+  "go for it",
+  "place it",
+  "place the order",
+  "place order",
+  "order it",
+  "do it",
+  "proceed",
+  "sounds good",
+  "looks good",
+  "perfect",
+  "correct",
+  "absolutely",
+  "done",
+  "yes go ahead",
+  "yes place it",
+  "yes confirm",
+  "yes place the order",
+  "yes order it",
+  "yes i confirm",
+  "i confirm",
+  "please place it",
+  "haan",
+  "haa",
+  "han",
+  "ha",
+  "ji",
+  "haan ji",
+  "ji haan",
+  "theek hai",
+  "thik hai",
+  "kar do",
+  "order kar do",
+  "haan kar do",
+  "haan order kar do",
+  "chalo",
+  "chalega",
+  "bilkul",
+].map((p) => p.replace(/\s+/g, " "));
+
+// Any of these anywhere means it's not a clean confirmation.
+const NOT_YES =
+  /\b(no|not|nope|don'?t|dont|wait|hold|stop|cancel|change|but|instead|except|without|remove|add|swap|make|nahi|nahin|mat|ruko)\b/;
+
+function normalise(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const YES_EMOJI = new Set(["👍", "✅", "👌"]);
+const POLITE_PADDING = /\b(please|pls|plz|thanks|thank you|bhai|yaar)\b/g;
+// A leading "ok"/"yes" may introduce another yes phrase: "okay, place it", "yes go ahead".
+const LEADING_YES = /^(yes|yeah|yep|ok|okay|sure|alright|haan|ji)\s+/;
+
+export function isAffirmative(text: string): boolean {
+  if (YES_EMOJI.has(text.trim())) return true;
+  const t = normalise(text);
+  if (!t || NOT_YES.test(t) || t.split(" ").length > 6) return false;
+  const core = t.replace(POLITE_PADDING, " ").replace(/\s+/g, " ").trim();
+  if (!core) return false;
+  return YES_PHRASES.includes(core) || YES_PHRASES.includes(core.replace(LEADING_YES, ""));
+}
+
+// ---------- Reading tool results out of ModelMessages ----------
+
+/** Digs the tool's data out of whatever shape the SDK stored it in (json, text, MCP CallToolResult). */
+const MAX_UNWRAP_DEPTH = 10;
+
+export function toolData(output: unknown, depth = 0): Record<string, unknown> | null {
+  if (depth > MAX_UNWRAP_DEPTH || output == null) return null;
+  if (typeof output === "string") {
+    try {
+      return toolData(JSON.parse(output), depth + 1);
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(output)) {
+    for (const item of output) {
+      const found = toolData(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof output !== "object") return null;
+  const o = output as Record<string, unknown>;
+  if (o.isError === true || o.type === "error-text" || o.type === "error-json") return null;
+  if (o.structuredContent && typeof o.structuredContent === "object")
+    return o.structuredContent as Record<string, unknown>;
+  if ("value" in o) return toolData(o.value, depth + 1);
+  if ("content" in o) return toolData(o.content, depth + 1);
+  if (typeof o.text === "string") return toolData(o.text, depth + 1);
+  return o;
+}
+
+function userText(message: ModelMessage): string {
+  if (message.role !== "user") return "";
+  if (typeof message.content === "string") return message.content;
+  return message.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+}
+
+type Preview = { index: number; confirmationId: string; highValue: boolean };
+
+function latestPreview(messages: ModelMessage[]): Preview | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== "tool") continue;
+    for (const part of m.content) {
+      if (part.type !== "tool-result" || part.toolName !== "preview_order") continue;
+      const data = toolData(part.output);
+      if (typeof data?.confirmation_id === "string") {
+        return {
+          index: i,
+          confirmationId: data.confirmation_id,
+          highValue: data.requires_high_value_confirmation === true,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function cartChangedAfter(messages: ModelMessage[], index: number): boolean {
+  return messages
+    .slice(index + 1)
+    .some(
+      (m) =>
+        m.role === "assistant" &&
+        typeof m.content !== "string" &&
+        m.content.some((p) => p.type === "tool-call" && p.toolName === "add_to_cart"),
+    );
+}
+
+// ---------- The gate ----------
+
+export function checkOrderConfirmation(messages: ModelMessage[]): GateDecision {
+  const preview = latestPreview(messages);
+  if (!preview) {
+    return { allowed: false, reason: "No order preview yet. Call preview_order and show the user the summary first." };
+  }
+
+  const userMessagesSincePreview = messages.slice(preview.index + 1).filter((m) => m.role === "user");
+  if (userMessagesSincePreview.length === 0) {
+    return {
+      allowed: false,
+      reason:
+        "The user hasn't seen this preview yet. Show them the items, total, ETA and address, ask them to confirm, and wait for their reply.",
+    };
+  }
+  if (!userMessagesSincePreview.every((m) => isAffirmative(userText(m)))) {
+    return {
+      allowed: false,
+      reason:
+        "The user hasn't clearly confirmed this preview (or asked for changes since). Apply any changes, call preview_order again and ask for a fresh yes.",
+    };
+  }
+  if (cartChangedAfter(messages, preview.index)) {
+    return {
+      allowed: false,
+      reason: "The cart changed after the preview. Call preview_order again and ask the user to confirm.",
+    };
+  }
+  if (preview.highValue && userMessagesSincePreview.length < 2) {
+    return {
+      allowed: false,
+      reason: "This order is above ₹2,000. Ask the user once more to confirm the exact total before placing it.",
+    };
+  }
+  return { allowed: true, confirmationId: preview.confirmationId, highValue: preview.highValue };
+}

@@ -27,7 +27,9 @@ export type ErrorCode =
   | "CANCEL_NOT_ALLOWED"
   | "EMAIL_TAKEN"
   | "INVALID_CREDENTIALS"
-  | "FORBIDDEN";
+  | "FORBIDDEN"
+  | "SERVICE_UNAVAILABLE"
+  | "RATE_LIMITED";
 
 const HTTP_STATUS: Record<ErrorCode, number> = {
   UNAUTHORIZED: 401,
@@ -52,6 +54,8 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   CONFIRMATION_INVALID: 422,
   CONFIRMATION_EXPIRED: 422,
   HIGH_VALUE_CONFIRMATION_REQUIRED: 422,
+  SERVICE_UNAVAILABLE: 503,
+  RATE_LIMITED: 429,
 };
 
 export class CommerceError extends Error {
