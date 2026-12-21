@@ -19,8 +19,10 @@ export const LIFECYCLE = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY",
 export type LifecycleStatus = (typeof LIFECYCLE)[number];
 export type OrderStatus = LifecycleStatus | "CANCELLED";
 
-/** Statuses from which the customer may still cancel. */
-export const CANCELLABLE: readonly OrderStatus[] = ["PLACED", "ACCEPTED"];
+/** The customer may cancel until the kitchen starts preparing. */
+export function canCancel(status: OrderStatus): boolean {
+  return status === "PLACED" || status === "ACCEPTED";
+}
 
 export type SimInput = {
   placedAt: Date;

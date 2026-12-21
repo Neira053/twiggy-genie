@@ -118,21 +118,15 @@ export function normalizeAllergens(input: readonly string[]): { known: Allergen[
 }
 
 const CITY_SYNONYMS: Record<string, City> = {
-  bengaluru: "Bengaluru",
+  ...Object.fromEntries(CITIES.map((c) => [c.toLowerCase(), c])),
   bangalore: "Bengaluru",
   blr: "Bengaluru",
-  mumbai: "Mumbai",
   bombay: "Mumbai",
-  delhi: "Delhi",
   "new delhi": "Delhi",
-  hyderabad: "Hyderabad",
-  chennai: "Chennai",
   madras: "Chennai",
-  pune: "Pune",
   poona: "Pune",
 };
 
 export function normalizeCity(input: string): City | null {
-  const key = input.trim().toLowerCase();
-  return CITY_SYNONYMS[key] ?? (CITIES as readonly string[]).find((c) => c.toLowerCase() === key) as City ?? null;
+  return CITY_SYNONYMS[input.trim().toLowerCase()] ?? null;
 }

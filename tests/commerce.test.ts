@@ -10,7 +10,7 @@ import { createEvalUser, EvalProfileInput } from "@/lib/commerce/users";
 import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
-import { checkDish, type Diet } from "@/lib/diet";
+import { checkDish } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
 import { userFromToken } from "@/lib/auth/tokens";
 import { POST as evalTokenRoute } from "@/app/api/eval/token/route";
@@ -37,13 +37,24 @@ async function errorCode(fn: () => Promise<unknown>): Promise<string> {
 }
 
 async function openRestaurantsIn(city: string) {
-  return db.select().from(restaurants).where(and(eq(restaurants.city, city), eq(restaurants.isOpen, true)));
+  return db
+    .select()
+    .from(restaurants)
+    .where(and(eq(restaurants.city, city), eq(restaurants.isOpen, true)));
 }
 
 /** A dish from an open restaurant in `city` that passes `pred`. */
 async function findDish(city: string, pred: (d: typeof dishes.$inferSelect) => boolean, excludeRestaurant?: string) {
   const rs = (await openRestaurantsIn(city)).filter((r) => r.id !== excludeRestaurant);
-  const ds = await db.select().from(dishes).where(inArray(dishes.restaurantId, rs.map((r) => r.id)));
+  const ds = await db
+    .select()
+    .from(dishes)
+    .where(
+      inArray(
+        dishes.restaurantId,
+        rs.map((r) => r.id),
+      ),
+    );
   const d = ds.find(pred);
   if (!d) throw new Error("fixture not found");
   return d;
@@ -57,7 +68,7 @@ describe("POST /api/eval/token (contract)", () => {
         body: JSON.stringify({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }),
       }),
     );
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     const body = await res.json();
     expect(typeof body.token).toBe("string");
     const user = await userFromToken(body.token);
@@ -69,14 +80,21 @@ describe("POST /api/eval/token (contract)", () => {
 
   it("each call makes a different user", async () => {
     const call = () =>
-      evalTokenRoute(new Request("http://t", { method: "POST", body: JSON.stringify({ diet: "jain", allergens: [], city: "Mumbai", budget: 300 }) }));
+      evalTokenRoute(
+        new Request("http://t", {
+          method: "POST",
+          body: JSON.stringify({ diet: "jain", allergens: [], city: "Mumbai", budget: 300 }),
+        }),
+      );
     const a = await (await call()).json();
     const b = await (await call()).json();
     expect(a.user.id).not.toBe(b.user.id);
   });
 
   it("rejects a bad profile with 400", async () => {
-    const res = await evalTokenRoute(new Request("http://t", { method: "POST", body: JSON.stringify({ diet: "keto", city: "Mumbai" }) }));
+    const res = await evalTokenRoute(
+      new Request("http://t", { method: "POST", body: JSON.stringify({ diet: "keto", city: "Mumbai" }) }),
+    );
     expect(res.status).toBe(400);
   });
 
@@ -216,16 +234,26 @@ describe("preview_order -> place_order (the confirmation flow)", () => {
     expect(order.total).toBe(343);
     expect((await viewCart(user)).items).toHaveLength(0); // cart cleared
 
-    expect(await errorCode(() => placeOrder(user, { confirmation_id: preview.confirmation_id }))).toBe("CONFIRMATION_USED");
-    const count = await db.select({ n: dsql<number>`count(*)::int` }).from(orders).where(eq(orders.userId, user.id));
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: preview.confirmation_id }))).toBe(
+      "CONFIRMATION_USED",
+    );
+    const count = await db
+      .select({ n: dsql<number>`count(*)::int` })
+      .from(orders)
+      .where(eq(orders.userId, user.id));
     expect(count[0].n).toBe(1);
   });
 
   it("rejects an expired confirmation id", async () => {
     const user = await userWithCart();
     const p = await previewOrder(user);
-    await db.update(orderConfirmations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(orderConfirmations.id, p.confirmation_id));
-    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe("CONFIRMATION_EXPIRED");
+    await db
+      .update(orderConfirmations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(orderConfirmations.id, p.confirmation_id));
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe(
+      "CONFIRMATION_EXPIRED",
+    );
   });
 
   it("rejects the id if the cart changed after the preview", async () => {
@@ -239,7 +267,9 @@ describe("preview_order -> place_order (the confirmation flow)", () => {
     const user = await userWithCart();
     const first = await previewOrder(user);
     const second = await previewOrder(user);
-    expect(await errorCode(() => placeOrder(user, { confirmation_id: first.confirmation_id }))).toBe("CONFIRMATION_INVALID");
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: first.confirmation_id }))).toBe(
+      "CONFIRMATION_INVALID",
+    );
     expect((await placeOrder(user, { confirmation_id: second.confirmation_id })).status).toBe("PLACED");
   });
 
@@ -247,7 +277,9 @@ describe("preview_order -> place_order (the confirmation flow)", () => {
     const me = await userWithCart();
     const p = await previewOrder(me);
     const other = await userWithCart();
-    expect(await errorCode(() => placeOrder(other, { confirmation_id: p.confirmation_id }))).toBe("CONFIRMATION_INVALID");
+    expect(await errorCode(() => placeOrder(other, { confirmation_id: p.confirmation_id }))).toBe(
+      "CONFIRMATION_INVALID",
+    );
   });
 
   it("asks again above ₹2,000", async () => {
@@ -255,7 +287,9 @@ describe("preview_order -> place_order (the confirmation flow)", () => {
     const p = await previewOrder(user);
     expect(p.requires_high_value_confirmation).toBe(true);
     expect(p.next_step).toMatch(/2000|2,000/);
-    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe("HIGH_VALUE_CONFIRMATION_REQUIRED");
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe(
+      "HIGH_VALUE_CONFIRMATION_REQUIRED",
+    );
     // The id was not burned: after the user re-confirms, it works with the flag.
     const order = await placeOrder(user, { confirmation_id: p.confirmation_id, confirm_high_value: true });
     expect(order.total).toBe(2401);
@@ -283,7 +317,10 @@ describe("track_order and cancel_order", () => {
   }
   /** Pretend the order was placed `realMinutes` ago. */
   const age = (orderId: string, realMinutes: number) =>
-    db.update(orders).set({ placedAt: new Date(Date.now() - realMinutes * 60000) }).where(eq(orders.id, orderId));
+    db
+      .update(orders)
+      .set({ placedAt: new Date(Date.now() - realMinutes * 60000) })
+      .where(eq(orders.id, orderId));
 
   it("moves through the lifecycle as time passes", async () => {
     const { user, orderId } = await placed();
@@ -326,7 +363,10 @@ describe("closed restaurant at order time", () => {
     try {
       expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe("RESTAURANT_CLOSED");
     } finally {
-      await db.update(restaurants).set({ isOpen: true }).where(and(eq(restaurants.id, d.restaurantId), ne(restaurants.id, "R013")));
+      await db
+        .update(restaurants)
+        .set({ isOpen: true })
+        .where(and(eq(restaurants.id, d.restaurantId), ne(restaurants.id, "R013")));
     }
   });
 });

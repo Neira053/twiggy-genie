@@ -7,6 +7,6 @@ import { searchRestaurants } from "@/lib/commerce/catalog";
 export async function GET(req: Request) {
   return handle(async () => {
     const { user } = await requireAuth(req);
-    return searchRestaurants(user, parseQuery(req, SearchRestaurantsInput, ["exclude_allergens"]));
+    return searchRestaurants(user, parseQuery(req, SearchRestaurantsInput));
   });
 }

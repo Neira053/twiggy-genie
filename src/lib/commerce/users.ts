@@ -101,8 +101,15 @@ export function profileView(u: User) {
 
 // ---------- Operations ----------
 
+/**
+ * Eval users are created by automated tests, so we're lenient: an allergen outside
+ * the dataset's seven (no dish is tagged with it) is reported back, not rejected.
+ */
 export async function createEvalUser(input: z.infer<typeof EvalProfileInput>) {
-  const allergens = allergensOrThrow(input.allergens);
+  const { known: allergens, unknown } = normalizeAllergens(input.allergens);
+  const warnings = unknown.length
+    ? [`Ignored allergen(s) not tracked in Twiggy's menu data: ${unknown.join(", ")}.`]
+    : [];
   const [user] = await db
     .insert(users)
     .values({
@@ -116,7 +123,7 @@ export async function createEvalUser(input: z.infer<typeof EvalProfileInput>) {
     })
     .returning();
   const token = await issueToken(user.id, "eval");
-  return { user, token };
+  return { user, token, warnings };
 }
 
 export async function signup(input: z.infer<typeof SignupInput>): Promise<User> {

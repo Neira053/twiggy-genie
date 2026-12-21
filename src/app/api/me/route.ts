@@ -15,7 +15,11 @@ export async function PATCH(req: Request) {
   return handle(async () => {
     const ctx = await requireAuth(req);
     if (ctx.via !== "session") {
-      throw new CommerceError("FORBIDDEN", "Profile changes need a signed-in web session.", "Change your profile on the Twiggy website.");
+      throw new CommerceError(
+        "FORBIDDEN",
+        "Profile changes need a signed-in web session.",
+        "Change your profile on the Twiggy website.",
+      );
     }
     return profileView(await updateProfile(ctx.user, await parseBody(req, ProfilePatch)));
   });

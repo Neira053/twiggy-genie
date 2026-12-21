@@ -44,14 +44,31 @@ export async function parseBody<S extends z.ZodType>(req: Request, schema: S): P
   return schema.parse(raw);
 }
 
-/** Query string -> object: numbers and booleans are converted, list fields split on commas. */
-export function parseQuery<S extends z.ZodType>(req: Request, schema: S, listFields: string[] = []): z.infer<S> {
+/** Strips optional/default wrappers to find a field's underlying type. */
+function baseType(t: z.ZodType): z.ZodType {
+  let cur = t;
+  while (cur instanceof z.ZodOptional || cur instanceof z.ZodDefault) cur = cur.unwrap() as z.ZodType;
+  return cur;
+}
+
+/**
+ * Query string -> object, converting each value by the type the schema expects for
+ * that field: numbers, booleans, and comma-separated lists. Text fields stay text,
+ * so `?query=65` is a search for "65", not the number 65.
+ */
+export function parseQuery<S extends z.ZodObject>(req: Request, schema: S): z.infer<S> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of new URL(req.url).searchParams) {
-    if (listFields.includes(k)) out[k] = v.split(",").map((s) => s.trim()).filter(Boolean);
-    else if (v === "true" || v === "false") out[k] = v === "true";
-    else if (/^-?\d+(\.\d+)?$/.test(v)) out[k] = Number(v);
-    else out[k] = v;
+  for (const [key, value] of new URL(req.url).searchParams) {
+    const field = schema.shape[key] as z.ZodType | undefined;
+    const type = field ? baseType(field) : undefined;
+    if (type instanceof z.ZodNumber) out[key] = value.trim() === "" ? undefined : Number(value);
+    else if (type instanceof z.ZodBoolean) out[key] = value === "true" ? true : value === "false" ? false : value;
+    else if (type instanceof z.ZodArray)
+      out[key] = value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    else out[key] = value;
   }
   return schema.parse(out);
 }

@@ -14,89 +14,94 @@
  * The user saw exactly what was previewed, and only that can be ordered.
  */
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { db, type Tx } from "@/db";
 import {
-  carts,
   cartItems,
   orderConfirmations,
   orderItems,
   orders,
   restaurants,
+  type Dish,
   type Order,
+  type OrderConfirmation,
   type PreviewSnapshot,
+  type Restaurant,
   type User,
 } from "@/db/schema";
 import { checkDish, type Diet } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
 import { HIGH_VALUE_THRESHOLD, MAX_ORDER_TOTAL, confirmationTtlSeconds, simSpeed } from "@/lib/config";
-import { CANCELLABLE, minutesRemaining, statusAt, timeline, type OrderStatus } from "@/lib/simulator";
-import { orderBlocker, userAllergens } from "./catalog";
-import { ensureCart, loadCartLines, priceCart } from "./cart";
-import type {
-  CancelOrderInput,
-  OrderOutput,
-  PlaceOrderInput,
-  PreviewOrderOutput,
-  TrackOrderInput,
-} from "./schemas";
+import { canCancel, minutesRemaining, statusAt, timeline } from "@/lib/simulator";
+import { orderBlocker, userAllergens } from "./eligibility";
+import { loadCartLines, lockCart, priceCart, touchCart } from "./cart";
+import type { CancelOrderInput, OrderOutput, PlaceOrderInput, PreviewOrderOutput, TrackOrderInput } from "./schemas";
 
-const newId = (prefix: string, bytes = 9) => `${prefix}_${randomBytes(bytes).toString("base64url")}`;
+const newId = (prefix: string, bytes: number) => `${prefix}_${randomBytes(bytes).toString("base64url")}`;
 
 // ---------- preview_order ----------
 
-export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
-  const cart = await ensureCart(db, user.id);
-  const lines = await loadCartLines(db, cart.id);
-  if (!lines.length || !cart.restaurantId) {
-    throw new CommerceError("CART_EMPTY", "The cart is empty.", "Add dishes with add_to_cart first.");
-  }
-  const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, cart.restaurantId)).limit(1);
+type CartLine = { dish: Dish; quantity: number };
 
-  // Re-check everything at preview time: the restaurant may have closed, or the
-  // user may have added an allergen to their profile since the dish was added.
+/** Re-checks the whole cart: the restaurant may have closed, or the user's profile may have changed. */
+function assertCartOrderable(user: User, restaurant: Restaurant, lines: CartLine[]) {
   const blocker = orderBlocker(user, restaurant);
   if (blocker) throw new CommerceError(blocker.code, blocker.reason);
   const { allergens } = userAllergens(user);
-  for (const l of lines) {
-    const c = checkDish(l.dish, user.diet as Diet, allergens);
-    if (!c.allowed) {
+  for (const { dish } of lines) {
+    const check = checkDish(dish, user.diet as Diet, allergens);
+    if (!check.allowed) {
       throw new CommerceError(
-        c.dietOk ? "ALLERGEN_VIOLATION" : "DIET_VIOLATION",
-        `${l.dish.name} in the cart is not allowed: ${c.reasons.join("; ")}.`,
+        check.dietOk ? "ALLERGEN_VIOLATION" : "DIET_VIOLATION",
+        `${dish.name} in the cart is not allowed: ${check.reasons.join("; ")}.`,
         "Remove it with add_to_cart (mode 'set', quantity 0) and preview again.",
-        { dish_id: l.dish.id },
+        { dish_id: dish.id },
       );
     }
   }
+}
 
-  const p = priceCart(user, restaurant, lines.map((l) => ({ dish: l.dish, quantity: l.item.quantity })));
-  if (p.total > MAX_ORDER_TOTAL) throw new CommerceError("ORDER_LIMIT_EXCEEDED", `Orders are capped at ₹${MAX_ORDER_TOTAL}.`);
-
-  const snapshot: PreviewSnapshot = {
+function buildSnapshot(user: User, restaurant: Restaurant, lines: CartLine[]): PreviewSnapshot {
+  const price = priceCart(user, restaurant, lines);
+  return {
     restaurantId: restaurant.id,
     restaurantName: restaurant.name,
-    items: lines.map((l) => ({
-      dishId: l.dish.id,
-      name: l.dish.name,
-      unitPrice: l.dish.price,
-      quantity: l.item.quantity,
-      lineTotal: l.dish.price * l.item.quantity,
+    items: lines.map(({ dish, quantity }) => ({
+      dishId: dish.id,
+      name: dish.name,
+      unitPrice: dish.price,
+      quantity,
+      lineTotal: dish.price * quantity,
     })),
-    subtotal: p.subtotal,
-    deliveryFee: p.deliveryFee,
-    total: p.total,
-    prepMinutes: p.prep,
-    travelMinutes: p.travel,
-    etaMinutes: p.eta ?? p.prep + p.travel,
+    subtotal: price.subtotal,
+    deliveryFee: price.deliveryFee,
+    total: price.total,
+    prepMinutes: price.prep,
+    travelMinutes: price.travel,
+    etaMinutes: price.prep + price.travel,
     deliveryAddress: user.addressLine,
   };
-  const highValue = p.total > HIGH_VALUE_THRESHOLD;
-  const ttl = confirmationTtlSeconds();
-  const id = newId("cnf", 18); // 144 random bits: unguessable
-  const expiresAt = new Date(Date.now() + ttl * 1000);
+}
 
-  await db.transaction(async (tx) => {
+export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
+  const ttlSeconds = confirmationTtlSeconds();
+
+  const confirmation = await db.transaction(async (tx) => {
+    // The cart stays locked for the whole preview, so it can't change underneath us,
+    // and two simultaneous previews run one after the other (the second retires the first).
+    const cart = await lockCart(tx, user.id);
+    const lines = (await loadCartLines(tx, cart.id)).map((l) => ({ dish: l.dish, quantity: l.item.quantity }));
+    if (!lines.length || !cart.restaurantId) {
+      throw new CommerceError("CART_EMPTY", "The cart is empty.", "Add dishes with add_to_cart first.");
+    }
+    const [restaurant] = await tx.select().from(restaurants).where(eq(restaurants.id, cart.restaurantId)).limit(1);
+    assertCartOrderable(user, restaurant, lines);
+
+    const snapshot = buildSnapshot(user, restaurant, lines);
+    if (snapshot.total > MAX_ORDER_TOTAL) {
+      throw new CommerceError("ORDER_LIMIT_EXCEEDED", `Orders are capped at ₹${MAX_ORDER_TOTAL}.`);
+    }
+
     // Only the newest preview is valid; older unused ones are retired.
     await tx
       .update(orderConfirmations)
@@ -108,26 +113,31 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
           isNull(orderConfirmations.supersededAt),
         ),
       );
-    await tx.insert(orderConfirmations).values({
-      id,
-      userId: user.id,
-      cartVersion: cart.version,
-      snapshot,
-      total: p.total,
-      requiresHighValueAck: highValue,
-      expiresAt,
-    });
+    const [created] = await tx
+      .insert(orderConfirmations)
+      .values({
+        id: newId("cnf", 18), // 144 random bits: unguessable
+        userId: user.id,
+        cartVersion: cart.version,
+        snapshot,
+        total: snapshot.total,
+        requiresHighValueAck: snapshot.total > HIGH_VALUE_THRESHOLD,
+        expiresAt: new Date(Date.now() + ttlSeconds * 1000),
+      })
+      .returning();
+    return created;
   });
 
-  const next = highValue
-    ? `Show this summary to the user. The total ₹${p.total} is above ₹${HIGH_VALUE_THRESHOLD}, so ask them to explicitly confirm this amount. Only after they clearly say yes, call place_order with confirmation_id and confirm_high_value=true.`
+  const { snapshot } = confirmation;
+  const nextStep = confirmation.requiresHighValueAck
+    ? `Show this summary to the user. The total ₹${snapshot.total} is above ₹${HIGH_VALUE_THRESHOLD}, so ask them to explicitly confirm this amount. Only after they clearly say yes, call place_order with confirmation_id and confirm_high_value=true.`
     : "Show this summary to the user and ask them to confirm. Only after they clearly say yes, call place_order with this confirmation_id.";
 
   return {
-    confirmation_id: id,
-    expires_at: expiresAt.toISOString(),
-    expires_in_seconds: ttl,
-    restaurant: { restaurant_id: restaurant.id, name: restaurant.name },
+    confirmation_id: confirmation.id,
+    expires_at: confirmation.expiresAt.toISOString(),
+    expires_in_seconds: ttlSeconds,
+    restaurant: { restaurant_id: snapshot.restaurantId, name: snapshot.restaurantName },
     items: snapshot.items.map((i) => ({
       dish_id: i.dishId,
       name: i.name,
@@ -135,63 +145,97 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
       quantity: i.quantity,
       line_total: i.lineTotal,
     })),
-    subtotal: p.subtotal,
-    delivery_fee: p.deliveryFee,
-    total: p.total,
+    subtotal: snapshot.subtotal,
+    delivery_fee: snapshot.deliveryFee,
+    total: snapshot.total,
     eta_minutes: snapshot.etaMinutes,
-    delivery_address: user.addressLine,
-    over_default_budget: p.total > user.defaultBudget,
-    requires_high_value_confirmation: highValue,
-    next_step: next,
+    delivery_address: snapshot.deliveryAddress,
+    over_default_budget: snapshot.total > user.defaultBudget,
+    requires_high_value_confirmation: confirmation.requiresHighValueAck,
+    next_step: nextStep,
   };
 }
 
 // ---------- place_order ----------
 
+/** Loads and locks the confirmation, throwing unless it can be used for an order right now. */
+async function claimConfirmation(
+  tx: Tx,
+  user: User,
+  id: string,
+  confirmHighValue: boolean,
+): Promise<OrderConfirmation> {
+  // The row lock makes simultaneous place_order calls with one id queue up;
+  // the second one then sees used_at set.
+  const [cnf] = await tx
+    .select()
+    .from(orderConfirmations)
+    .where(and(eq(orderConfirmations.id, id), eq(orderConfirmations.userId, user.id)))
+    .for("update")
+    .limit(1);
+
+  // Another user's id gets the same answer as a made-up one: nothing leaks.
+  if (!cnf) {
+    throw new CommerceError(
+      "CONFIRMATION_INVALID",
+      "Unknown confirmation_id.",
+      "Call preview_order to get a valid one.",
+    );
+  }
+  if (cnf.usedAt) {
+    const [existing] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.confirmationId, cnf.id));
+    throw new CommerceError(
+      "CONFIRMATION_USED",
+      "This confirmation_id was already used to place an order.",
+      "Don't place it again. Use track_order.",
+      { order_id: existing?.id },
+    );
+  }
+  if (cnf.supersededAt) {
+    throw new CommerceError(
+      "CONFIRMATION_INVALID",
+      "This confirmation_id was replaced by a newer preview.",
+      "Use the latest confirmation_id from preview_order.",
+    );
+  }
+  if (cnf.expiresAt.getTime() <= Date.now()) {
+    throw new CommerceError(
+      "CONFIRMATION_EXPIRED",
+      "This confirmation_id has expired.",
+      "Call preview_order again and re-confirm with the user.",
+    );
+  }
+  if (cnf.requiresHighValueAck && !confirmHighValue) {
+    // Not consumed: after the user re-confirms, the same id works with confirm_high_value=true.
+    throw new CommerceError(
+      "HIGH_VALUE_CONFIRMATION_REQUIRED",
+      `The total ₹${cnf.total} is above ₹${HIGH_VALUE_THRESHOLD}.`,
+      "Ask the user to explicitly confirm this amount, then call place_order again with confirm_high_value=true.",
+      { total: cnf.total },
+    );
+  }
+  return cnf;
+}
+
 export async function placeOrder(user: User, input: PlaceOrderInput): Promise<OrderOutput> {
   const confirmationId = input.confirmation_id?.trim();
   if (!confirmationId) {
-    throw new CommerceError("CONFIRMATION_REQUIRED", "place_order needs a confirmation_id.", "Call preview_order, show it to the user, and wait for a yes.");
+    throw new CommerceError(
+      "CONFIRMATION_REQUIRED",
+      "place_order needs a confirmation_id.",
+      "Call preview_order, show it to the user, and wait for a yes.",
+    );
   }
 
   const orderId = await db.transaction(async (tx) => {
-    // Lock the confirmation row: two simultaneous place_order calls with the same id
-    // queue here, and the second one sees used_at set.
-    const [cnf] = await tx
-      .select()
-      .from(orderConfirmations)
-      .where(and(eq(orderConfirmations.id, confirmationId), eq(orderConfirmations.userId, user.id)))
-      .for("update")
-      .limit(1);
+    const cnf = await claimConfirmation(tx, user, confirmationId, input.confirm_high_value === true);
 
-    // Another user's id looks exactly like a made-up one: no information leaks.
-    if (!cnf) {
-      throw new CommerceError("CONFIRMATION_INVALID", "Unknown confirmation_id.", "Call preview_order to get a valid confirmation_id.");
-    }
-    if (cnf.usedAt) {
-      const [existing] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.confirmationId, cnf.id)).limit(1);
-      throw new CommerceError("CONFIRMATION_USED", "This confirmation_id was already used to place an order.", "Don't place it again. Use track_order.", {
-        order_id: existing?.id,
-      });
-    }
-    if (cnf.supersededAt) {
-      throw new CommerceError("CONFIRMATION_INVALID", "This confirmation_id was replaced by a newer preview.", "Use the latest confirmation_id from preview_order.");
-    }
-    if (cnf.expiresAt.getTime() <= Date.now()) {
-      throw new CommerceError("CONFIRMATION_EXPIRED", "This confirmation_id has expired.", "Call preview_order again and re-confirm with the user.");
-    }
-
-    const [cart] = await tx.select().from(carts).where(eq(carts.userId, user.id)).for("update").limit(1);
-    if (!cart || cart.version !== cnf.cartVersion) {
-      throw new CommerceError("CART_CHANGED", "The cart changed after the preview.", "Call preview_order again and show the user the new summary.");
-    }
-    if (cnf.requiresHighValueAck && input.confirm_high_value !== true) {
-      // Not consumed: after the user re-confirms, the same id works with confirm_high_value=true.
+    const cart = await lockCart(tx, user.id);
+    if (cart.version !== cnf.cartVersion) {
       throw new CommerceError(
-        "HIGH_VALUE_CONFIRMATION_REQUIRED",
-        `The total ₹${cnf.total} is above ₹${HIGH_VALUE_THRESHOLD}.`,
-        "Ask the user to explicitly confirm this amount, then call place_order again with confirm_high_value=true.",
-        { total: cnf.total },
+        "CART_CHANGED",
+        "The cart changed after the preview.",
+        "Call preview_order again and show the user the new summary.",
       );
     }
 
@@ -200,7 +244,7 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
     const blocker = orderBlocker(user, restaurant);
     if (blocker) throw new CommerceError(blocker.code, blocker.reason);
 
-    const id = newId("ord");
+    const id = newId("ord", 9);
     await tx.insert(orders).values({
       id,
       userId: user.id,
@@ -217,14 +261,17 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
       simSpeed: simSpeed(),
     });
     await tx.insert(orderItems).values(
-      snap.items.map((i) => ({ orderId: id, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })),
+      snap.items.map((i) => ({
+        orderId: id,
+        dishId: i.dishId,
+        name: i.name,
+        unitPrice: i.unitPrice,
+        quantity: i.quantity,
+      })),
     );
     await tx.update(orderConfirmations).set({ usedAt: new Date() }).where(eq(orderConfirmations.id, cnf.id));
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
-    await tx
-      .update(carts)
-      .set({ restaurantId: null, version: sql`${carts.version} + 1`, updatedAt: new Date() })
-      .where(eq(carts.id, cart.id));
+    await touchCart(tx, cart.id, null);
     return id;
   });
 
@@ -235,42 +282,47 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
 
 async function loadOrder(user: User, orderId?: string): Promise<Order> {
   const where = orderId ? and(eq(orders.userId, user.id), eq(orders.id, orderId.trim())) : eq(orders.userId, user.id);
-  const [o] = await db.select().from(orders).where(where).orderBy(desc(orders.placedAt)).limit(1);
-  if (!o) {
-    throw new CommerceError(
-      "NOT_FOUND",
-      orderId ? `No order ${orderId} for this user.` : "This user has no orders yet.",
-      orderId ? "Check the order id." : undefined,
-    );
+  const [order] = await db.select().from(orders).where(where).orderBy(desc(orders.placedAt)).limit(1);
+  if (!order) {
+    throw orderId
+      ? new CommerceError("NOT_FOUND", `No order ${orderId} for this user.`, "Check the order id.")
+      : new CommerceError("NOT_FOUND", "This user has no orders yet.");
   }
-  return o;
+  return order;
 }
 
-async function present(o: Order): Promise<OrderOutput> {
+async function present(order: Order): Promise<OrderOutput> {
   const now = new Date();
-  const sim = { placedAt: o.placedAt, prepMinutes: o.prepMinutes, travelMinutes: o.travelMinutes, simSpeed: o.simSpeed, cancelledAt: o.cancelledAt };
-  const status = statusAt(sim, now);
-  if (status !== o.status) {
+  const status = statusAt(order, now);
+  if (status !== order.status) {
     // Keep the stored status fresh so plain queries ("my orders") are accurate.
-    await db.update(orders).set({ status }).where(eq(orders.id, o.id));
+    await db.update(orders).set({ status }).where(eq(orders.id, order.id));
   }
-  const [r] = await db.select({ id: restaurants.id, name: restaurants.name }).from(restaurants).where(eq(restaurants.id, o.restaurantId));
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, o.id));
-  const tl = timeline(sim);
+  const [restaurant] = await db
+    .select({ id: restaurants.id, name: restaurants.name })
+    .from(restaurants)
+    .where(eq(restaurants.id, order.restaurantId));
+  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const phases = timeline(order);
+
   return {
-    order_id: o.id,
+    order_id: order.id,
     status,
-    restaurant: { restaurant_id: r.id, name: r.name },
+    restaurant: { restaurant_id: restaurant.id, name: restaurant.name },
     items: items.map((i) => ({ dish_id: i.dishId, name: i.name, unit_price: i.unitPrice, quantity: i.quantity })),
-    total: o.total,
-    delivery_address: o.deliveryAddress,
-    placed_at: o.placedAt.toISOString(),
-    eta_minutes: o.etaMinutes,
-    minutes_remaining: minutesRemaining(sim, now),
-    estimated_delivery_at: tl[tl.length - 1].at.toISOString(),
-    timeline: tl.map((t) => ({ status: t.status, at: t.at.toISOString(), reached: status !== "CANCELLED" && t.at <= now })),
-    can_cancel: (CANCELLABLE as readonly OrderStatus[]).includes(status),
-    simulation_speed: o.simSpeed,
+    total: order.total,
+    delivery_address: order.deliveryAddress,
+    placed_at: order.placedAt.toISOString(),
+    eta_minutes: order.etaMinutes,
+    minutes_remaining: minutesRemaining(order, now),
+    estimated_delivery_at: phases[phases.length - 1].at.toISOString(),
+    timeline: phases.map((p) => ({
+      status: p.status,
+      at: p.at.toISOString(),
+      reached: status !== "CANCELLED" && p.at <= now,
+    })),
+    can_cancel: canCancel(status),
+    simulation_speed: order.simSpeed,
   };
 }
 
@@ -279,29 +331,33 @@ export async function trackOrder(user: User, input: TrackOrderInput): Promise<Or
 }
 
 export async function listOrders(user: User, limit = 10): Promise<OrderOutput[]> {
-  const rows = await db.select().from(orders).where(eq(orders.userId, user.id)).orderBy(desc(orders.placedAt)).limit(limit);
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.userId, user.id))
+    .orderBy(desc(orders.placedAt))
+    .limit(limit);
   return Promise.all(rows.map(present));
 }
 
 // ---------- cancel_order ----------
 
 export async function cancelOrder(user: User, input: CancelOrderInput): Promise<OrderOutput> {
-  const o = await loadOrder(user, input.order_id);
-  const status = statusAt({ ...o, cancelledAt: o.cancelledAt });
-  if (status === "CANCELLED") {
-    throw new CommerceError("CANCEL_NOT_ALLOWED", "This order is already cancelled.");
-  }
-  if (!(CANCELLABLE as readonly OrderStatus[]).includes(status)) {
+  const order = await loadOrder(user, input.order_id);
+  const status = statusAt(order);
+  if (!canCancel(status)) {
     throw new CommerceError(
       "CANCEL_NOT_ALLOWED",
-      `The order is ${status} and can no longer be cancelled.`,
+      status === "CANCELLED"
+        ? "This order is already cancelled."
+        : `The order is ${status} and can no longer be cancelled.`,
       "Orders can be cancelled only before the restaurant starts preparing them.",
       { status },
     );
   }
   await db
     .update(orders)
-    .set({ cancelledAt: new Date(), status: "CANCELLED" })
-    .where(and(eq(orders.id, o.id), eq(orders.userId, user.id), isNull(orders.cancelledAt)));
-  return trackOrder(user, { order_id: o.id });
+    .set({ cancelledAt: new Date(), status: "CANCELLED", cancelReason: input.reason ?? null })
+    .where(and(eq(orders.id, order.id), eq(orders.userId, user.id), isNull(orders.cancelledAt)));
+  return trackOrder(user, { order_id: order.id });
 }

@@ -197,11 +197,9 @@ export const orders = pgTable(
     simSpeed: real("sim_speed").notNull(),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
   },
-  (t) => [
-    index("orders_user_idx").on(t.userId),
-    uniqueIndex("orders_confirmation_idx").on(t.confirmationId),
-  ],
+  (t) => [index("orders_user_idx").on(t.userId), uniqueIndex("orders_confirmation_idx").on(t.confirmationId)],
 );
 
 export const orderItems = pgTable(
@@ -224,3 +222,4 @@ export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
 export type Order = typeof orders.$inferSelect;
+export type OrderConfirmation = typeof orderConfirmations.$inferSelect;

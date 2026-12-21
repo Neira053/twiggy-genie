@@ -13,8 +13,7 @@ export async function POST(req: Request) {
     if (process.env.EVAL_TOKEN_ENABLED === "false") {
       throw new CommerceError("FORBIDDEN", "Eval tokens are disabled on this deployment.");
     }
-    const input = await parseBody(req, EvalProfileInput);
-    const { user, token } = await createEvalUser(input);
-    return { token, user: profileView(user) };
-  }, 201);
+    const { user, token, warnings } = await createEvalUser(await parseBody(req, EvalProfileInput));
+    return { token, user: profileView(user), ...(warnings.length ? { warnings } : {}) };
+  });
 }
