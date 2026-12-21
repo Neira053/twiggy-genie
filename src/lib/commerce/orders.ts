@@ -9,7 +9,8 @@
  *   - hasn't expired (CONFIRMATION_TTL_SECONDS),
  *   - hasn't been used (one id = at most one order, so retries can't double-order),
  *   - hasn't been replaced by a newer preview,
- *   - matches the cart exactly as previewed (cart.version is bound to the id).
+ *   - matches the cart exactly as previewed (cart.version is bound to the id),
+ *   - matches the user's diet, allergens and address as previewed (profile fingerprint).
  * If the total is above ₹2,000, place_order also needs confirm_high_value=true.
  * The user saw exactly what was previewed, and only that can be ordered.
  */
@@ -33,7 +34,7 @@ import { checkDish, type Diet } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
 import { HIGH_VALUE_THRESHOLD, MAX_ORDER_TOTAL, confirmationTtlSeconds, simSpeed } from "@/lib/config";
 import { canCancel, minutesRemaining, statusAt, timeline } from "@/lib/simulator";
-import { orderBlocker, userAllergens } from "./eligibility";
+import { orderBlocker, profileFingerprint, userAllergens } from "./eligibility";
 import { loadCartLines, lockCart, priceCart, touchCart } from "./cart";
 import type { CancelOrderInput, OrderOutput, PlaceOrderInput, PreviewOrderOutput, TrackOrderInput } from "./schemas";
 
@@ -119,6 +120,7 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
         id: newId("cnf", 18), // 144 random bits: unguessable
         userId: user.id,
         cartVersion: cart.version,
+        profileFingerprint: profileFingerprint(user),
         snapshot,
         total: snapshot.total,
         requiresHighValueAck: snapshot.total > HIGH_VALUE_THRESHOLD,
@@ -235,6 +237,14 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
       throw new CommerceError(
         "CART_CHANGED",
         "The cart changed after the preview.",
+        "Call preview_order again and show the user the new summary.",
+      );
+    }
+    if (profileFingerprint(user) !== cnf.profileFingerprint) {
+      // e.g. a new allergen or a different address: the preview the user approved no longer holds.
+      throw new CommerceError(
+        "PREVIEW_OUTDATED",
+        "The user's diet, allergens or delivery address changed after the preview.",
         "Call preview_order again and show the user the new summary.",
       );
     }

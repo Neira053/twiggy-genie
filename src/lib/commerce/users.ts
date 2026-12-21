@@ -31,11 +31,15 @@ const CityField = z.string().transform((v, ctx) => {
 
 const AllergensField = z.array(z.string()).max(20);
 
+/** null / "" count as "not given", so a harness that sends `"budget": null` gets the default. */
+const absentToUndefined = (v: unknown) => (v === null || v === "" ? undefined : v);
+
 export const EvalProfileInput = z.object({
   diet: DietField,
-  allergens: AllergensField.default([]),
+  allergens: z.preprocess(absentToUndefined, AllergensField.default([])),
   city: CityField,
-  budget: z.coerce.number().int().positive().max(100000).default(500),
+  // Rupees; fractional budgets (499.5) are rounded rather than rejected.
+  budget: z.preprocess(absentToUndefined, z.coerce.number().positive().max(100000).transform(Math.round).default(500)),
 });
 
 export const SignupInput = z.object({
@@ -54,16 +58,21 @@ export const LoginInput = z.object({
   password: z.string().min(1),
 });
 
-export const ProfilePatch = z.object({
-  name: z.string().min(1).max(80).optional(),
-  city: CityField.optional(),
-  diet: DietField.optional(),
-  allergens: AllergensField.optional(),
-  default_budget: z.coerce.number().int().positive().max(100000).optional(),
-  address_line: z.string().min(3).max(200).optional(),
-  lat: z.number().min(-90).max(90).optional(),
-  lng: z.number().min(-180).max(180).optional(),
-});
+export const ProfilePatch = z
+  .object({
+    name: z.string().min(1).max(80).optional(),
+    city: CityField.optional(),
+    diet: DietField.optional(),
+    allergens: AllergensField.optional(),
+    default_budget: z.coerce.number().int().positive().max(100000).optional(),
+    address_line: z.string().min(3).max(200).optional(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+  })
+  .refine((p) => (p.lat === undefined) === (p.lng === undefined), {
+    message: "lat and lng must be sent together",
+    path: ["lat"],
+  });
 
 function allergensOrThrow(list: string[]) {
   const { known, unknown } = normalizeAllergens(list);
@@ -128,9 +137,9 @@ export async function createEvalUser(input: z.infer<typeof EvalProfileInput>) {
 
 export async function signup(input: z.infer<typeof SignupInput>): Promise<User> {
   const allergens = allergensOrThrow(input.allergens);
-  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
-  if (taken) throw new CommerceError("EMAIL_TAKEN", "An account with this email already exists.", "Log in instead.");
   const addr = defaultAddress(input.city);
+  // The unique index on email is the source of truth: two simultaneous sign-ups
+  // with one email can't both pass a "does it exist?" check, so we let the insert decide.
   const [user] = await db
     .insert(users)
     .values({
@@ -144,14 +153,17 @@ export async function signup(input: z.infer<typeof SignupInput>): Promise<User> 
       ...addr,
       addressLine: input.address_line?.trim() || addr.addressLine,
     })
+    .onConflictDoNothing({ target: users.email })
     .returning();
+  if (!user) throw new CommerceError("EMAIL_TAKEN", "An account with this email already exists.", "Log in instead.");
   return user;
 }
 
 export async function login(input: z.infer<typeof LoginInput>): Promise<User> {
   const [user] = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
-  // Same error whether the email or the password is wrong, so accounts can't be enumerated.
-  const ok = user?.passwordHash ? await verifyPassword(input.password, user.passwordHash) : false;
+  // Same error and (roughly) the same time whether the email or the password is wrong,
+  // so neither the message nor the timing reveals which emails have accounts.
+  const ok = await verifyPassword(input.password, user?.passwordHash);
   if (!user || !ok) throw new CommerceError("INVALID_CREDENTIALS", "Wrong email or password.");
   return user;
 }

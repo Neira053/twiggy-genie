@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![CI](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant, over MCP. Three pieces in one Next.js app:
 
 1. **Twiggy Commerce API**: restaurants, menus, carts, orders, order-status simulator (`/api/*`)
@@ -83,7 +85,7 @@ All tools have typed input and output schemas. Rule violations come back as tool
 ```bash
 npm install
 cp .env.example .env          # set DATABASE_URL and SESSION_SECRET
-npm run db:setup              # create tables + seed 120 restaurants / 3,000 dishes (ids unchanged)
+npm run db:setup              # apply migrations (drizzle/) + seed 120 restaurants / 3,000 dishes (ids unchanged)
 npm run dev                   # http://localhost:3000
 ```
 
@@ -94,10 +96,14 @@ npm run check                                        # typecheck + lint + format
 E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP tests against a running server
 ```
 
-- `tests/rules.test.ts`: diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives on the other 112), ETA, simulator
-- `tests/commerce.test.ts`: the service layer against a real Postgres test database (`TEST_DATABASE_URL`)
-- `tests/e2e/api.e2e.test.ts`: the REST API as a black box: contract, auth, validation, guardrails, concurrency, isolation
-- `tests/e2e/mcp.e2e.test.ts`: the MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)
+| Suite                       | Tests | What it covers                                                                                                                           |
+| --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids |
+| `tests/commerce.test.ts`    | 34    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                           |
+| `tests/e2e/api.e2e.test.ts` | 68    | REST API as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                      |
+| `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                 |
+
+CI runs all of them on every push (see the badge above). The schema is managed with Drizzle migrations (`npm run db:generate` after changing `src/db/schema.ts`); CHECK constraints keep impossible values (quantity 0 or 50, spice 9) out of the database even if application code has a bug.
 
 ## REST API
 

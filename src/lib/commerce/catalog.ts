@@ -11,7 +11,8 @@ import { haversineKm, travelMinutes } from "@/lib/geo";
 import { sanitizeUntrustedText } from "@/lib/sanitize";
 import { CommerceError } from "@/lib/errors";
 import { orderBlocker, userAllergens } from "./eligibility";
-import { dishHaystack, matchesAllTokens, queryTokens } from "./text-match";
+import { normalizeRestaurantId } from "./ids";
+import { matchesAllTokens, queryTokens, tokenMatches } from "./text-match";
 import type { GetMenuInput, GetMenuOutput, SearchRestaurantsInput, SearchRestaurantsOutput } from "./schemas";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -80,6 +81,9 @@ function toResult(c: Candidate) {
 }
 
 export async function searchRestaurants(user: User, input: SearchRestaurantsInput): Promise<SearchRestaurantsOutput> {
+  if (input.min_spice !== undefined && input.max_spice !== undefined && input.min_spice > input.max_spice) {
+    throw new CommerceError("VALIDATION_ERROR", "min_spice can't be higher than max_spice.");
+  }
   const diet = user.diet as Diet;
   const { allergens, unknown } = userAllergens(user, input.exclude_allergens ?? []);
 
@@ -93,15 +97,21 @@ export async function searchRestaurants(user: User, input: SearchRestaurantsInpu
   // Words that match nothing on this city's menus ("comfort food") are dropped and
   // reported, instead of silently returning zero results.
   const words = queryTokens(input.query);
-  const ignoredTerms = words.filter((w) => !rows.some((r) => dishHaystack(r.dish, r.restaurant).includes(w)));
+  const ignoredTerms = words.filter((w) => !rows.some((r) => tokenMatches(w, r.dish, r.restaurant)));
   const tokens = words.filter((w) => !ignoredTerms.includes(w));
 
   const candidates = new Map<string, Candidate>();
+  const closedMatches = new Map<string, string>();
   const blockedReasons = new Map<string, number>();
   let blockedCount = 0;
 
   for (const { restaurant, dish } of rows) {
-    if (!input.include_closed && !restaurant.isOpen) continue;
+    if (!input.include_closed && !restaurant.isOpen) {
+      // Remember closed places the user asked for by name, so the agent can say "it's closed" rather than "not found".
+      if (tokens.length && matchesAllTokens(tokens, dish, restaurant))
+        closedMatches.set(restaurant.id, restaurant.name);
+      continue;
+    }
     if (input.min_rating !== undefined && restaurant.rating < input.min_rating) continue;
     if (input.cuisine && restaurant.cuisine !== input.cuisine) continue;
 
@@ -147,6 +157,7 @@ export async function searchRestaurants(user: User, input: SearchRestaurantsInpu
         .map(([reason, count]) => `${count} dish(es): ${reason}`),
     },
     ignored_search_terms: ignoredTerms,
+    closed_restaurants_matching: [...closedMatches].map(([restaurant_id, name]) => ({ restaurant_id, name })),
     unknown_allergens_ignored: unknown,
   };
 }
@@ -154,7 +165,11 @@ export async function searchRestaurants(user: User, input: SearchRestaurantsInpu
 // ---------- get_menu ----------
 
 export async function getRestaurant(id: string): Promise<Restaurant> {
-  const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, id.trim().toUpperCase())).limit(1);
+  const [restaurant] = await db
+    .select()
+    .from(restaurants)
+    .where(eq(restaurants.id, normalizeRestaurantId(id)))
+    .limit(1);
   if (!restaurant) {
     throw new CommerceError("NOT_FOUND", `No restaurant with id ${id}.`, "Use search_restaurants to find valid ids.");
   }

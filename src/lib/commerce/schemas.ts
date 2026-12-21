@@ -18,6 +18,17 @@ export const CUISINES = [
   "Desserts",
 ] as const;
 
+/**
+ * An enum that also accepts other casings ("chinese", "SOUTH INDIAN"), because LLM
+ * tool calls often get capitalisation wrong. The JSON schema still lists the exact values.
+ */
+function caseInsensitiveEnum<const T extends readonly [string, ...string[]]>(values: T) {
+  return z.preprocess(
+    (v) => (typeof v === "string" ? (values.find((x) => x.toLowerCase() === v.trim().toLowerCase()) ?? v) : v),
+    z.enum(values),
+  );
+}
+
 // ---------- Inputs ----------
 
 export const SearchRestaurantsInput = z.object({
@@ -26,7 +37,7 @@ export const SearchRestaurantsInput = z.object({
     .max(100)
     .optional()
     .describe("Free text: a dish, cuisine or restaurant name, e.g. 'paneer biryani', 'dosa', 'Meghana'."),
-  cuisine: z.enum(CUISINES).optional(),
+  cuisine: caseInsensitiveEnum(CUISINES).optional(),
   max_price: z.number().int().positive().optional().describe("Only dishes at or below this price (rupees)."),
   min_rating: z.number().min(0).max(5).optional().describe("Minimum restaurant rating."),
   max_eta_minutes: z
@@ -35,15 +46,15 @@ export const SearchRestaurantsInput = z.object({
     .positive()
     .optional()
     .describe("Only dishes that can arrive within this many minutes (prep + travel)."),
-  min_spice: z.number().int().min(1).max(5).optional().describe("1 = mild, 5 = very spicy."),
-  max_spice: z.number().int().min(1).max(5).optional(),
+  min_spice: z.number().int().min(0).max(5).optional().describe("Spice scale: 0 = not spicy, 5 = very spicy."),
+  max_spice: z.number().int().min(0).max(5).optional().describe("e.g. 'mild' -> 2, 'not spicy' -> 0."),
   exclude_allergens: z
     .array(z.string())
     .optional()
     .describe("Extra allergens to avoid for this request, on top of the user's saved allergens."),
   veg_only: z.boolean().optional().describe("Vegetarian dishes only, even if the user's diet allows more."),
   include_closed: z.boolean().optional().describe("Also list closed restaurants (they cannot take orders)."),
-  sort_by: z.enum(["relevance", "rating", "eta", "price"]).optional(),
+  sort_by: caseInsensitiveEnum(["relevance", "rating", "eta", "price"]).optional(),
   limit: z.number().int().min(1).max(20).optional(),
 });
 export type SearchRestaurantsInput = z.infer<typeof SearchRestaurantsInput>;
@@ -60,8 +71,7 @@ export type GetMenuInput = z.infer<typeof GetMenuInput>;
 export const AddToCartInput = z.object({
   dish_id: z.string().describe("Dish id, e.g. 'D0001'."),
   quantity: z.number().int().min(0).max(MAX_QTY_PER_ITEM).optional().describe("Defaults to 1."),
-  mode: z
-    .enum(["add", "set"])
+  mode: caseInsensitiveEnum(["add", "set"])
     .optional()
     .describe(
       "'add' (default) adds to the existing quantity; 'set' sets it exactly. 'set' with quantity 0 removes the dish.",
@@ -139,6 +149,9 @@ export const SearchRestaurantsOutput = z.object({
   ignored_search_terms: z
     .array(z.string())
     .describe("Words from the query that match nothing on menus in this city, so they were ignored."),
+  closed_restaurants_matching: z
+    .array(z.object({ restaurant_id: z.string(), name: z.string() }))
+    .describe("Closed restaurants that match the query. They exist but can't take orders right now."),
   unknown_allergens_ignored: z.array(z.string()),
 });
 export type SearchRestaurantsOutput = z.infer<typeof SearchRestaurantsOutput>;

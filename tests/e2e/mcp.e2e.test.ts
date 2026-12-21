@@ -183,3 +183,19 @@ describe("guardrails through tools (what the hidden tests probe)", () => {
     expect((await call(c, "get_menu", { restaurant_id: "R999" })).errorCode).toBe("NOT_FOUND");
   });
 });
+
+describe("agent-friendly input (LLMs get details wrong)", () => {
+  it("accepts lower-case enums and unpadded ids", async () => {
+    const c = await client({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const search = await call(c, "search_restaurants", { cuisine: "south indian", sort_by: "Rating" });
+    expect(search.isError).toBe(false);
+    expect((await call(c, "get_menu", { restaurant_id: "r1" })).data.restaurant_id).toBe("R001");
+    expect((await call(c, "add_to_cart", { dish_id: "d1", mode: "SET", quantity: 2 })).data.item_count).toBe(2);
+  });
+
+  it("tells the agent a named restaurant is closed", async () => {
+    const c = await client({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
+    const res = await call(c, "search_restaurants", { query: "Spice Junction 13" });
+    expect(res.data.closed_restaurants_matching[0].restaurant_id).toBe("R013");
+  });
+});

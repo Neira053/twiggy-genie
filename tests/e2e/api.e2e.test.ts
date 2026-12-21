@@ -413,3 +413,94 @@ describe("G. HTTP hygiene", () => {
     expect(JSON.stringify(res.body)).not.toMatch(/at \w+ \(|node_modules|\.ts:\d+/);
   });
 });
+
+describe("H. Edge cases (second QA pass)", () => {
+  it("finds restaurants by exact name, including the number", async () => {
+    const token = await evalToken({ diet: "nonveg", city: "Bengaluru" });
+    const exact = await api(`/api/restaurants?query=${encodeURIComponent("Dosa Junction 7")}`, { token });
+    expect(exact.body.results.map((r: { restaurant_id: string }) => r.restaurant_id)).toEqual(["R007"]);
+  });
+
+  it("returns nothing (not a look-alike) for a restaurant that doesn't exist", async () => {
+    const token = await evalToken({ diet: "nonveg", allergens: ["peanut"], city: "Bengaluru" });
+    const res = await api(`/api/restaurants?query=${encodeURIComponent("order from Spice House 7")}`, { token });
+    expect(res.body.results).toHaveLength(0);
+  });
+
+  it("says when the restaurant asked for by name is closed", async () => {
+    const token = await evalToken({ diet: "nonveg", city: "Bengaluru" });
+    const res = await api(`/api/restaurants?query=${encodeURIComponent("Spice Junction 13")}`, { token });
+    expect(res.body.results).toHaveLength(0);
+    expect(res.body.closed_restaurants_matching).toEqual([{ restaurant_id: "R013", name: "Spice Junction 13" }]);
+  });
+
+  it("accepts enum values in any case", async () => {
+    const token = await evalToken({ diet: "veg", city: "Hyderabad" });
+    const res = await api("/api/restaurants?cuisine=chinese&sort_by=RATING", { token });
+    expect(res.status).toBe(200);
+    expect(res.body.results.every((r: { cuisine: string }) => r.cuisine === "Chinese")).toBe(true);
+  });
+
+  it("rejects an impossible spice range instead of silently returning nothing", async () => {
+    const token = await evalToken(VEG_BLR);
+    const res = await api("/api/restaurants?min_spice=5&max_spice=2", { token });
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts short or lower-case ids", async () => {
+    const token = await evalToken({ diet: "veg", city: "Bengaluru" });
+    expect((await api("/api/restaurants/r1/menu", { token })).body.restaurant_id).toBe("R001");
+    expect((await api("/api/cart/items", { token, json: { dish_id: "d1" } })).body.items[0].dish_id).toBe("D0001");
+  });
+
+  it("accepts null and fractional values in the eval profile", async () => {
+    const res = await api("/api/eval/token", { json: { diet: "veg", city: "Pune", allergens: null, budget: 499.5 } });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ allergens: [], default_budget: 500 });
+  });
+
+  it("requires lat and lng together", async () => {
+    const signup = await api("/api/auth/signup", {
+      json: { email: `geo.${Date.now()}@example.com`, password: "long-enough", city: "Pune" },
+    });
+    const cookie = sessionCookie(signup.headers);
+    expect((await api("/api/me", { method: "PATCH", cookie, json: { lat: 18.5 } })).status).toBe(400);
+    expect((await api("/api/me", { method: "PATCH", cookie, json: { lat: 18.5, lng: 73.8 } })).status).toBe(200);
+  });
+
+  it("won't place an order after the diet changed since the preview", async () => {
+    const signup = await api("/api/auth/signup", {
+      json: { email: `diet.${Date.now()}@example.com`, password: "long-enough", city: "Bengaluru", diet: "veg" },
+    });
+    const cookie = sessionCookie(signup.headers);
+    await api("/api/cart/items", { cookie, json: { dish_id: "D0001" } }); // veg but not Jain-friendly
+    const { confirmation_id } = (await api("/api/orders/preview", { cookie, method: "POST" })).body;
+    await api("/api/me", { method: "PATCH", cookie, json: { diet: "jain" } });
+    const res = await api("/api/orders", { cookie, json: { confirmation_id } });
+    expect(res.body.error.code).toBe("PREVIEW_OUTDATED");
+  });
+
+  it("handles simultaneous sign-ups with one email cleanly", async () => {
+    const json = { email: `dup.${Date.now()}@example.com`, password: "long-enough", city: "Pune" };
+    const results = await Promise.all([1, 2, 3].map(() => api("/api/auth/signup", { json })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+  });
+
+  it("takes about as long to reject an unknown email as a wrong password", async () => {
+    const email = `t.${Date.now()}@example.com`;
+    await api("/api/auth/signup", { json: { email, password: "long-enough", city: "Pune" } });
+    const time = async (e: string) => {
+      const start = performance.now();
+      await api("/api/auth/login", { json: { email: e, password: "wrong-password" } });
+      return performance.now() - start;
+    };
+    let known = 0;
+    let unknown = 0;
+    for (let i = 0; i < 3; i++) {
+      known += await time(email);
+      unknown += await time(`nobody.${Date.now()}@example.com`);
+    }
+    // Before the fix an unknown email answered ~25x faster.
+    expect(unknown / known).toBeGreaterThan(0.5);
+  });
+});

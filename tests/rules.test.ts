@@ -6,6 +6,8 @@ import { sanitizeUntrustedText } from "@/lib/sanitize";
 import { haversineKm, travelMinutes } from "@/lib/geo";
 import { statusAt, minutesRemaining, phaseStarts } from "@/lib/simulator";
 import { queryTokens } from "@/lib/commerce/text-match";
+import { normalizeDishId, normalizeRestaurantId } from "@/lib/commerce/ids";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 
 describe("diet rules", () => {
   const veg = { vegType: "veg" as const, jainFriendly: false };
@@ -123,7 +125,32 @@ describe("search text", () => {
     expect(queryTokens("jain food, gluten free")).toEqual([]);
     expect(queryTokens("chinese food, I am allergic to soy")).toEqual(["chinese"]);
     expect(queryTokens("egg fried rice please")).toEqual(["egg", "fried", "rice"]);
-    expect(queryTokens("order 10 paneer biryanis for the office")).toEqual(["paneer", "biryani"]);
     expect(queryTokens("spicy curries")).toEqual(["curry"]);
+  });
+  it("keeps numbers that belong to a restaurant name, drops quantities", () => {
+    expect(queryTokens("Dosa Junction 7")).toEqual(["dosa", "junction", "7"]);
+    expect(queryTokens("order from Spice House 7, whatever they recommend")).toEqual(["spice", "house", "7"]);
+    expect(queryTokens("order 10 paneer biryanis for the office")).toEqual(["paneer", "biryani"]);
+    expect(queryTokens("2 dosas")).toEqual(["dosa"]);
+  });
+});
+
+describe("id normalisation", () => {
+  it("accepts ids without padding or in lower case", () => {
+    expect(normalizeRestaurantId("r7")).toBe("R007");
+    expect(normalizeRestaurantId(" R001 ")).toBe("R001");
+    expect(normalizeRestaurantId("7")).toBe("R007");
+    expect(normalizeDishId("d1")).toBe("D0001");
+    expect(normalizeDishId("D3000")).toBe("D3000");
+    expect(normalizeDishId("nonsense")).toBe("NONSENSE"); // left alone; the lookup then says NOT_FOUND
+  });
+});
+
+describe("passwords", () => {
+  it("never accepts a missing hash, but still does the work (timing)", async () => {
+    expect(await verifyPassword("anything", null)).toBe(false);
+    const hash = await hashPassword("correct-horse");
+    expect(await verifyPassword("correct-horse", hash)).toBe(true);
+    expect(await verifyPassword("wrong", hash)).toBe(false);
   });
 });

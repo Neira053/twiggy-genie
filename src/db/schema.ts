@@ -12,7 +12,9 @@ import {
   primaryKey,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 // ---------- Enums ----------
 
@@ -84,7 +86,10 @@ export const restaurants = pgTable(
     isOpen: boolean("is_open").notNull(),
     priceBand: integer("price_band").notNull(),
   },
-  (t) => [index("restaurants_city_idx").on(t.city)],
+  (t) => [
+    index("restaurants_city_idx").on(t.city),
+    check("restaurants_price_band_range", sql`${t.priceBand} between 1 and 4`),
+  ],
 );
 
 export const dishes = pgTable(
@@ -97,13 +102,17 @@ export const dishes = pgTable(
     name: text("name").notNull(),
     vegType: vegTypeEnum("veg_type").notNull(),
     jainFriendly: boolean("jain_friendly").notNull(),
-    spiceLevel: integer("spice_level").notNull(),
+    spiceLevel: integer("spice_level").notNull(), // 0 = not spicy ... 5 = very spicy
     allergens: text("allergens").array().notNull(),
     price: integer("price").notNull(), // rupees
     prepMinutes: integer("prep_minutes").notNull(),
     rating: real("rating").notNull(),
   },
-  (t) => [index("dishes_restaurant_idx").on(t.restaurantId)],
+  (t) => [
+    index("dishes_restaurant_idx").on(t.restaurantId),
+    check("dishes_price_positive", sql`${t.price} > 0`),
+    check("dishes_spice_range", sql`${t.spiceLevel} between 0 and 5`),
+  ],
 );
 
 // ---------- Cart (one active cart per user, one restaurant per cart) ----------
@@ -133,7 +142,10 @@ export const cartItems = pgTable(
     quantity: integer("quantity").notNull(),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.cartId, t.dishId] })],
+  (t) => [
+    primaryKey({ columns: [t.cartId, t.dishId] }),
+    check("cart_items_quantity_range", sql`${t.quantity} between 1 and 20`),
+  ],
 );
 
 // ---------- Confirmation ids (issued by preview_order, consumed by place_order) ----------
@@ -159,6 +171,9 @@ export const orderConfirmations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     cartVersion: integer("cart_version").notNull(),
+    // Hash of the user's diet, allergens and delivery address at preview time.
+    // If any of them change, the confirmation stops working (see orders.ts).
+    profileFingerprint: text("profile_fingerprint").notNull(),
     snapshot: jsonb("snapshot").$type<PreviewSnapshot>().notNull(),
     total: integer("total").notNull(),
     requiresHighValueAck: boolean("requires_high_value_ack").notNull(),
@@ -199,7 +214,11 @@ export const orders = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
   },
-  (t) => [index("orders_user_idx").on(t.userId), uniqueIndex("orders_confirmation_idx").on(t.confirmationId)],
+  (t) => [
+    index("orders_user_idx").on(t.userId),
+    uniqueIndex("orders_confirmation_idx").on(t.confirmationId),
+    check("orders_total_non_negative", sql`${t.total} >= 0`),
+  ],
 );
 
 export const orderItems = pgTable(
@@ -215,7 +234,10 @@ export const orderItems = pgTable(
     unitPrice: integer("unit_price").notNull(),
     quantity: integer("quantity").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+  (t) => [
+    primaryKey({ columns: [t.orderId, t.dishId] }),
+    check("order_items_quantity_positive", sql`${t.quantity} > 0`),
+  ],
 );
 
 export type User = typeof users.$inferSelect;

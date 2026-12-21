@@ -14,6 +14,7 @@ import { haversineKm, travelMinutes, cartPrepMinutes } from "@/lib/geo";
 import { CommerceError } from "@/lib/errors";
 import { DELIVERY_FEE, HIGH_VALUE_THRESHOLD, MAX_ORDER_TOTAL, MAX_QTY_PER_ITEM } from "@/lib/config";
 import { orderBlocker, userAllergens } from "./eligibility";
+import { normalizeDishId } from "./ids";
 import type { AddToCartInput, CartOutput } from "./schemas";
 
 // ---------- Cart rows ----------
@@ -105,7 +106,7 @@ export async function addToCart(user: User, input: AddToCartInput): Promise<Cart
     .select({ dish: dishes, restaurant: restaurants })
     .from(dishes)
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
-    .where(eq(dishes.id, input.dish_id.trim().toUpperCase()))
+    .where(eq(dishes.id, normalizeDishId(input.dish_id)))
     .limit(1);
   if (!row)
     throw new CommerceError("NOT_FOUND", `No dish with id ${input.dish_id}.`, "Use get_menu to see valid dish ids.");

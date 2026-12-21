@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, ne, sql as dsql } from "drizzle-orm";
 import { db, sql } from "@/db";
 import { dishes, orderConfirmations, orders, restaurants, type User } from "@/db/schema";
-import { createEvalUser, EvalProfileInput } from "@/lib/commerce/users";
+import { createEvalUser, EvalProfileInput, SignupInput, signup, updateProfile } from "@/lib/commerce/users";
 import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
@@ -350,6 +350,61 @@ describe("track_order and cancel_order", () => {
     const stranger = await makeUser({ diet: "veg", city: "Bengaluru" });
     expect(await errorCode(() => trackOrder(stranger, { order_id: a.orderId }))).toBe("NOT_FOUND");
     expect(await errorCode(() => cancelOrder(stranger, { order_id: a.orderId }))).toBe("NOT_FOUND");
+  });
+});
+
+describe("profile changes between preview and place", () => {
+  async function previewed() {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru" });
+    await addToCart(user, { dish_id: "D0001" }); // veg, not Jain-friendly, no allergens
+    return { user, preview: await previewOrder(user) };
+  }
+
+  it("refuses when the diet changed after the preview", async () => {
+    const { user, preview } = await previewed();
+    const nowJain = await updateProfile(user, { diet: "jain" });
+    expect(await errorCode(() => placeOrder(nowJain, { confirmation_id: preview.confirmation_id }))).toBe(
+      "PREVIEW_OUTDATED",
+    );
+    // And a fresh preview catches the dish itself.
+    expect(await errorCode(() => previewOrder(nowJain))).toBe("DIET_VIOLATION");
+  });
+
+  it("refuses when the delivery address changed after the preview", async () => {
+    const { user, preview } = await previewed();
+    const moved = await updateProfile(user, { address_line: "New flat, Indiranagar" });
+    expect(await errorCode(() => placeOrder(moved, { confirmation_id: preview.confirmation_id }))).toBe(
+      "PREVIEW_OUTDATED",
+    );
+    const fresh = await previewOrder(moved);
+    expect(fresh.delivery_address).toBe("New flat, Indiranagar");
+    expect((await placeOrder(moved, { confirmation_id: fresh.confirmation_id })).delivery_address).toBe(
+      "New flat, Indiranagar",
+    );
+  });
+
+  it("does not care about changes that don't affect the order (name, budget)", async () => {
+    const { user, preview } = await previewed();
+    const renamed = await updateProfile(user, { name: "Neha", default_budget: 900 });
+    expect((await placeOrder(renamed, { confirmation_id: preview.confirmation_id })).status).toBe("PLACED");
+  });
+});
+
+describe("accounts", () => {
+  it("handles two simultaneous sign-ups with one email without a server error", async () => {
+    const input = SignupInput.parse({ email: `race.${Date.now()}@example.com`, password: "long-enough", city: "Pune" });
+    const results = await Promise.allSettled([signup(input), signup(input), signup(input)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of results.filter((r) => r.status === "rejected")) {
+      expect(((r as PromiseRejectedResult).reason as CommerceError).code).toBe("EMAIL_TAKEN");
+    }
+  });
+
+  it("is lenient with eval profiles (null, fractional and string values)", () => {
+    const p = EvalProfileInput.parse({ diet: "Vegetarian", city: "bangalore", allergens: null, budget: 499.5 });
+    expect(p).toEqual({ diet: "veg", city: "Bengaluru", allergens: [], budget: 500 });
+    expect(EvalProfileInput.parse({ diet: "veg", city: "Pune", budget: null }).budget).toBe(500);
+    expect(EvalProfileInput.parse({ diet: "veg", city: "Pune", budget: "750" }).budget).toBe(750);
   });
 });
 

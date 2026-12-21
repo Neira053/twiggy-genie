@@ -5,6 +5,7 @@
  * Diet and allergens always come from the user's saved profile. A request can
  * add allergens to avoid, but nothing in a request can remove the profile's.
  */
+import { createHash } from "node:crypto";
 import type { Restaurant, User } from "@/db/schema";
 import { normalizeAllergens } from "@/lib/diet";
 import { haversineKm, MAX_DELIVERY_KM } from "@/lib/geo";
@@ -26,6 +27,22 @@ export function orderBlocker(user: User, restaurant: Restaurant): OrderBlocker |
     return { code: "OUT_OF_DELIVERY_AREA", reason: `${restaurant.name} is more than ${MAX_DELIVERY_KM} km away.` };
   }
   return null;
+}
+
+/**
+ * Everything about the user that decides whether an order is safe and where it goes.
+ * A confirmation id stores this at preview time; place_order refuses if it changed.
+ */
+export function profileFingerprint(user: User): string {
+  const relevant = {
+    diet: user.diet,
+    allergens: [...user.allergens].sort(),
+    city: user.city,
+    address: user.addressLine,
+    lat: user.lat,
+    lng: user.lng,
+  };
+  return createHash("sha256").update(JSON.stringify(relevant)).digest("hex");
 }
 
 /** The user's saved allergens plus any extra ones from this request, normalised to the dataset's names. */
