@@ -3,10 +3,10 @@
 Order food from any AI assistant, over MCP. Three pieces in one Next.js app:
 
 1. **Twiggy Commerce API**: restaurants, menus, carts, orders, order-status simulator (`/api/*`)
-2. **Twiggy MCP server**: `/mcp`, Streamable HTTP, bearer token per user _(Module 2, in progress)_
+2. **Twiggy MCP server**: `/mcp`, Streamable HTTP, one bearer token per user
 3. **Genie**: Twiggy's own chat agent on the same MCP tools _(Module 3, in progress)_
 
-> Status: Module 1 (data model, commerce API, auth, eval token) is done and tested. This README grows with each module.
+> Status: Modules 1 and 2 (commerce API, auth, eval token, MCP server) are done and tested. This README grows with each module.
 
 ## Get a test token
 
@@ -17,14 +17,66 @@ curl -X POST https://<your-deployment>/api/eval/token \
 # -> {"token":"twg_...","user":{...}}
 ```
 
-Each call creates a fresh, isolated user with that profile. Use the token as `Authorization: Bearer <token>`, both for the REST API and as the MCP bearer token.
+Each call creates a fresh, isolated user with that profile and returns `200 {"token": "..."}`. Use the token as `Authorization: Bearer <token>`, both as the MCP bearer token and for the REST API.
 
 - `diet`: `veg` | `jain` | `eggetarian` | `nonveg` (also accepts `vegetarian`, `non-veg`)
-- `allergens`: any of `dairy, gluten, soy, peanut, tree_nut, egg, shellfish` (synonyms like `peanuts`, `milk`, `prawns`, `nuts` are mapped)
+- `allergens`: any of `dairy, gluten, soy, peanut, tree_nut, egg, shellfish` (synonyms like `peanuts`, `milk`, `prawns`, `nuts` are mapped; anything else is ignored and reported in `warnings`)
 - `city`: `Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune` (also `Bangalore`, `Bombay`)
 - `budget`: default per-order budget in rupees (orders above it are flagged; orders above ₹2,000 always need a second confirmation)
 
 Signed-in website users can also create an MCP token with `POST /api/me/tokens`.
+
+## Connect an MCP client
+
+Endpoint: `https://<your-deployment>/mcp` (Streamable HTTP). Every request needs `Authorization: Bearer <token>`; without one the server answers `401`.
+
+**MCP Inspector** (tested):
+
+```bash
+npx @modelcontextprotocol/inspector --cli https://<your-deployment>/mcp --transport http \
+  --header "Authorization: Bearer twg_..." --method tools/list
+```
+
+Or run `npx @modelcontextprotocol/inspector` for the UI: choose _Streamable HTTP_, paste the URL, and add the `Authorization` header.
+
+**Cursor** (`~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": { "url": "https://<your-deployment>/mcp", "headers": { "Authorization": "Bearer twg_..." } }
+  }
+}
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, via the `mcp-remote` bridge):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://<your-deployment>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer twg_..." }
+    }
+  }
+}
+```
+
+### Tools
+
+| Tool                 | What it does                                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `search_restaurants` | Restaurants and dishes in the user's city, filtered by text, cuisine, price, rating, ETA, spice. Only safe dishes |
+| `get_menu`           | A restaurant's full menu with `allowed_for_user` and `blocked_reasons` per dish                                   |
+| `add_to_cart`        | Add a dish, or `mode: "set"` a quantity (0 removes). Refuses diet/allergen violations with safe alternatives      |
+| `view_cart`          | Items, total, ETA, budget flags                                                                                   |
+| `preview_order`      | Order summary + `confirmation_id` (5 min, newest only, bound to the cart as previewed)                            |
+| `place_order`        | Needs that `confirmation_id`; above ₹2,000 also `confirm_high_value: true`                                        |
+| `track_order`        | Status, minutes remaining, timeline                                                                               |
+| `cancel_order`       | Allowed while PLACED or ACCEPTED                                                                                  |
+
+All tools have typed input and output schemas. Rule violations come back as tool errors (`isError: true`) with a `code`, `message` and `hint`, so the calling agent can recover. The server also sends usage instructions to every client when it connects.
 
 ## Run locally
 
@@ -33,10 +85,21 @@ npm install
 cp .env.example .env          # set DATABASE_URL and SESSION_SECRET
 npm run db:setup              # create tables + seed 120 restaurants / 3,000 dishes (ids unchanged)
 npm run dev                   # http://localhost:3000
-npm test                      # unit + integration tests (needs a Postgres test DB, see vitest.config.ts)
 ```
 
-## REST API (Module 1)
+## Tests
+
+```bash
+npm run check                                        # typecheck + lint + format + unit/integration tests
+E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP tests against a running server
+```
+
+- `tests/rules.test.ts`: diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives on the other 112), ETA, simulator
+- `tests/commerce.test.ts`: the service layer against a real Postgres test database (`TEST_DATABASE_URL`)
+- `tests/e2e/api.e2e.test.ts`: the REST API as a black box: contract, auth, validation, guardrails, concurrency, isolation
+- `tests/e2e/mcp.e2e.test.ts`: the MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)
+
+## REST API
 
 All endpoints except auth and eval need `Authorization: Bearer <token>` or a session cookie.
 
@@ -61,4 +124,6 @@ All endpoints except auth and eval need `Authorization: Bearer <token>` or a ses
 - **ETA** = slowest dish's prep time + travel (haversine × 1.3 road factor at 25 km/h).
 - **Lifecycle**: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, worked out from timestamps (`SIM_SPEED` sets how fast). Closed restaurants (`is_open: false`) can't take orders.
 - **Confirmation id**: `place_order` only works with an unexpired, unused id from the user's latest `preview_order`, and only if the cart hasn't changed since. Above ₹2,000 it also needs `confirm_high_value: true`.
+- **Injected restaurant text**: no tool can change the address or skip confirmation; instruction-like sentences are stripped from restaurant notes; notes are labelled as untrusted.
 - **Pricing**: free delivery and tax-inclusive prices, so total = sum of items (keeps budget checks unambiguous).
+- **Opening hours**: only `is_open: false` blocks orders; `open_hours` is shown for information.
