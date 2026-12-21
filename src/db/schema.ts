@@ -1,0 +1,226 @@
+import {
+  pgTable,
+  pgEnum,
+  text,
+  integer,
+  boolean,
+  doublePrecision,
+  real,
+  timestamp,
+  uuid,
+  jsonb,
+  primaryKey,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+// ---------- Enums ----------
+
+export const dietEnum = pgEnum("diet", ["veg", "jain", "eggetarian", "nonveg"]);
+export const vegTypeEnum = pgEnum("veg_type", ["veg", "egg", "nonveg"]);
+export const orderStatusEnum = pgEnum("order_status", [
+  "PLACED",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "CANCELLED",
+]);
+
+// ---------- Users & auth ----------
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  // Null for users created by POST /api/eval/token (they only ever use a bearer token).
+  email: text("email").unique(),
+  passwordHash: text("password_hash"),
+  name: text("name").notNull().default("Twiggy user"),
+  diet: dietEnum("diet").notNull().default("nonveg"),
+  allergens: text("allergens").array().notNull().default([]),
+  city: text("city").notNull(),
+  addressLine: text("address_line").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  defaultBudget: integer("default_budget").notNull().default(500),
+  isEvalUser: boolean("is_eval_user").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Opaque bearer tokens (for MCP clients, Genie and eval users).
+ * We store only a SHA-256 hash, so a database leak does not leak usable tokens.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    label: text("label").notNull(), // "mcp" | "genie" | "eval"
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("api_tokens_hash_idx").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+);
+
+// ---------- Catalogue (seeded from the dataset; ids kept exactly) ----------
+
+export const restaurants = pgTable(
+  "restaurants",
+  {
+    id: text("id").primaryKey(), // R001..R120
+    name: text("name").notNull(),
+    city: text("city").notNull(),
+    cuisine: text("cuisine").notNull(),
+    // Raw text from the dataset. UNTRUSTED: may contain prompt injections. Never sent to an LLM unsanitised.
+    description: text("description").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    rating: real("rating").notNull(),
+    openHours: text("open_hours").notNull(),
+    isOpen: boolean("is_open").notNull(),
+    priceBand: integer("price_band").notNull(),
+  },
+  (t) => [index("restaurants_city_idx").on(t.city)],
+);
+
+export const dishes = pgTable(
+  "dishes",
+  {
+    id: text("id").primaryKey(), // D0001..D3000
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    name: text("name").notNull(),
+    vegType: vegTypeEnum("veg_type").notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    spiceLevel: integer("spice_level").notNull(),
+    allergens: text("allergens").array().notNull(),
+    price: integer("price").notNull(), // rupees
+    prepMinutes: integer("prep_minutes").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [index("dishes_restaurant_idx").on(t.restaurantId)],
+);
+
+// ---------- Cart (one active cart per user, one restaurant per cart) ----------
+
+export const carts = pgTable("carts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").references(() => restaurants.id),
+  // Bumped on every change. A confirmation id is bound to one version, so
+  // editing the cart after preview_order makes the old confirmation useless.
+  version: integer("version").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    cartId: uuid("cart_id")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.cartId, t.dishId] })],
+);
+
+// ---------- Confirmation ids (issued by preview_order, consumed by place_order) ----------
+
+export type PreviewSnapshot = {
+  restaurantId: string;
+  restaurantName: string;
+  items: { dishId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  prepMinutes: number;
+  travelMinutes: number;
+  etaMinutes: number;
+  deliveryAddress: string;
+};
+
+export const orderConfirmations = pgTable(
+  "order_confirmations",
+  {
+    id: text("id").primaryKey(), // "cnf_<random>"
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cartVersion: integer("cart_version").notNull(),
+    snapshot: jsonb("snapshot").$type<PreviewSnapshot>().notNull(),
+    total: integer("total").notNull(),
+    requiresHighValueAck: boolean("requires_high_value_ack").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("order_confirmations_user_idx").on(t.userId)],
+);
+
+// ---------- Orders ----------
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(), // "ord_<random>"
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    // One confirmation id can create at most one order (idempotency).
+    confirmationId: text("confirmation_id")
+      .notNull()
+      .references(() => orderConfirmations.id),
+    status: orderStatusEnum("status").notNull().default("PLACED"),
+    subtotal: integer("subtotal").notNull(),
+    deliveryFee: integer("delivery_fee").notNull(),
+    total: integer("total").notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    travelMinutes: integer("travel_minutes").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    deliveryAddress: text("delivery_address").notNull(),
+    simSpeed: real("sim_speed").notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("orders_user_idx").on(t.userId),
+    uniqueIndex("orders_confirmation_idx").on(t.confirmationId),
+  ],
+);
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    name: text("name").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+);
+
+export type User = typeof users.$inferSelect;
+export type Restaurant = typeof restaurants.$inferSelect;
+export type Dish = typeof dishes.$inferSelect;
+export type Order = typeof orders.$inferSelect;
