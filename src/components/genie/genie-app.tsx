@@ -242,7 +242,7 @@ export function GenieApp({ profile }: { profile: Profile }) {
               <Button
                 type="submit"
                 size="icon"
-                className="rounded-full bg-rose-ink text-white hover:bg-rose-ink/90"
+                className="rounded-full bg-rose text-ink hover:bg-rose/80 disabled:opacity-60"
                 disabled={!input.trim()}
                 aria-label="Send"
               >
