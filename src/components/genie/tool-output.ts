@@ -23,3 +23,17 @@ export function readableToolOutput(output: unknown): unknown {
 export function isToolError(output: unknown): boolean {
   return (output as CallToolResultLike | undefined)?.isError === true;
 }
+
+export type ToolErrorBody = {
+  code?: string;
+  message?: string;
+  hint?: string;
+  details?: Record<string, unknown>;
+};
+
+/** The {code, message, hint, details} inside a Twiggy tool error, if it has one. */
+export function toolErrorBody(output: unknown): ToolErrorBody {
+  const data = readableToolOutput(output);
+  if (data && typeof data === "object" && "error" in data) return (data as { error: ToolErrorBody }).error;
+  return { message: typeof data === "string" ? data : undefined };
+}

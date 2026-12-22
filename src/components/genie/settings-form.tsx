@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ALLERGENS, DIETS } from "@/lib/diet";
 import { CITIES } from "@/lib/config";
 import type { Profile } from "@/lib/commerce/users";
+import { Wordmark } from "./genie-mark";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -97,14 +98,14 @@ function ProfileCard({ profile }: { profile: Profile }) {
                     name="allergens"
                     value={a}
                     defaultChecked={profile.allergens.includes(a)}
-                    className="accent-primary"
+                    className="accent-sky-ink"
                   />
                   {a.replace("_", " ")}
                 </label>
               ))}
             </div>
           </fieldset>
-          {message && <p className={`text-sm ${message.ok ? "text-green-700" : "text-destructive"}`}>{message.text}</p>}
+          {message && <p className={`text-sm ${message.ok ? "text-mint-ink" : "text-destructive"}`}>{message.text}</p>}
           <Button type="submit" disabled={pending}>
             {pending ? "Saving..." : "Save"}
           </Button>
@@ -169,11 +170,14 @@ function McpCard({ mcpUrl }: { mcpUrl: string }) {
 export function SettingsForm({ profile, mcpUrl }: { profile: Profile; mcpUrl: string }) {
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-4 sm:p-8">
-      <Button asChild variant="ghost" size="sm">
-        <Link href="/">
-          <ArrowLeftIcon className="size-4" /> Back to Genie
-        </Link>
-      </Button>
+      <header className="flex items-center justify-between gap-4">
+        <Wordmark />
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/">
+            <ArrowLeftIcon className="size-4" /> Back to Genie
+          </Link>
+        </Button>
+      </header>
       <ProfileCard profile={profile} />
       <McpCard mcpUrl={mcpUrl} />
     </main>

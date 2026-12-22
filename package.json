@@ -25,6 +25,8 @@
     "@ai-sdk/google": "^4.0.147",
     "@ai-sdk/mcp": "^2.0.120",
     "@ai-sdk/react": "^4.0.212",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/figtree": "^5.3.1",
     "@modelcontextprotocol/server": "^2.6.0",
     "ai": "^7.1.16",
     "bcryptjs": "^3.0.3",

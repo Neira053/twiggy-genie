@@ -1,5 +1,7 @@
-/* Tailwind v4 + the standard shadcn/ui theme variables (from the Vercel AI Elements repo),
-   with Twiggy's orange as the primary colour. */
+/* Twiggy Genie design tokens.
+   Palette: sky blue, light pink and light green. Pastels are fills only; each has a
+   deep "ink" shade for text and icons so everything stays readable (WCAG AA).
+   Layout and components use the standard shadcn/ui variable names, mapped below. */
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -8,6 +10,24 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, sans-serif;
+
+  /* Brand palette */
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-pencil: var(--pencil);
+  --color-line: var(--line);
+  --color-sky-soft: var(--sky);
+  --color-sky-ink: var(--sky-ink);
+  --color-pink-soft: var(--pink);
+  --color-pink-ink: var(--pink-ink);
+  --color-mint-soft: var(--mint);
+  --color-mint-ink: var(--mint-ink);
+  --color-veg: var(--veg);
+  --color-nonveg: var(--nonveg);
+
+  /* shadcn/ui roles */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -33,46 +53,39 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.65 0.2 45); /* Twiggy orange */
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-}
+  --radius: 0.75rem;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.7 0.19 45);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --paper: #f6fafd; /* page: white with a breath of sky */
+  --ink: #1d2b3a; /* text */
+  --pencil: #5b6876; /* secondary text */
+  --line: #d6e2eb; /* hairlines and borders */
+  --sky: #a9dcf7; /* sky blue: brand, buttons, Genie */
+  --sky-ink: #155e8c;
+  --pink: #f9d7e3; /* light pink: you, and "not for you" */
+  --pink-ink: #a3375f;
+  --mint: #cff0d9; /* light green: confirmed, on its way */
+  --mint-ink: #22704a;
+  --veg: #1e8e3e; /* Indian veg mark (kept saturated, unlike the light green) */
+  --nonveg: #8a4b1f; /* Indian non-veg mark */
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--sky);
+  --primary-foreground: #0d3954;
+  --secondary: var(--pink);
+  --secondary-foreground: #6b2141;
+  --muted: #edf3f7;
+  --muted-foreground: var(--pencil);
+  --accent: var(--mint);
+  --accent-foreground: #1a5638;
+  --destructive: var(--pink-ink);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--sky-ink);
 }
 
 @layer base {
@@ -81,5 +94,44 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "tnum" 0;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
+/* The order ticket's torn, zig-zag bottom edge. */
+.ticket-edge {
+  --tooth: 10px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%;
+  padding-bottom: calc(var(--tooth) + 1rem);
+}
+
+/* A rubber stamp landing on the ticket when an order is placed. */
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.8);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+.stamp-in {
+  animation: stamp-in 380ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in {
+    animation: none;
+    transform: rotate(-8deg);
   }
 }

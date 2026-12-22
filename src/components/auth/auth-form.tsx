@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ALLERGENS, DIETS } from "@/lib/diet";
 import { CITIES } from "@/lib/config";
+import { Wordmark } from "@/components/genie/genie-mark";
 
 type Mode = "login" | "signup";
 
@@ -54,11 +55,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-sky-soft/40 p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-xl">
-            <span className="text-primary">Twiggy</span> Genie
+          <CardTitle>
+            <Wordmark className="text-xl" />
           </CardTitle>
           <CardDescription>
             {isSignup
@@ -114,7 +115,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <div className="flex flex-wrap gap-x-4 gap-y-2">
                     {ALLERGENS.map((a) => (
                       <label key={a} className="flex items-center gap-1.5 text-sm">
-                        <input type="checkbox" name="allergens" value={a} className="accent-primary" />
+                        <input type="checkbox" name="allergens" value={a} className="accent-sky-ink" />
                         {a.replace("_", " ")}
                       </label>
                     ))}
@@ -132,7 +133,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </Button>
             <p className="text-center text-sm text-muted-foreground">
               {isSignup ? "Already have an account? " : "New to Twiggy? "}
-              <Link className="text-primary underline-offset-4 hover:underline" href={isSignup ? "/login" : "/signup"}>
+              <Link
+                className="font-medium text-sky-ink underline-offset-4 hover:underline"
+                href={isSignup ? "/login" : "/signup"}
+              >
                 {isSignup ? "Sign in" : "Create an account"}
               </Link>
             </p>

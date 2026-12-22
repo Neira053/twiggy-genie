@@ -1,42 +1,71 @@
 "use client";
 
 import type { UIMessage } from "ai";
-import { isToolUIPart, getToolOrDynamicToolName } from "ai";
-import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import { getToolOrDynamicToolName, isToolUIPart } from "ai";
+import { LoaderCircleIcon } from "lucide-react";
+import { MessageResponse } from "@/components/ai-elements/message";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
+import { GenieMark } from "./genie-mark";
+import { TOOL_ACTIVITY, ToolCard } from "./tool-cards";
 import { isToolError, readableToolOutput } from "./tool-output";
 
-/** One chat message: text as markdown, and every tool call as a collapsible trace entry. */
-export function ChatMessage({ message }: { message: UIMessage }) {
+type ToolPart = Extract<UIMessage["parts"][number], { toolCallId: string }>;
+
+/** One tool call: a friendly card when it's done, plus the raw trace (parameters and result) on demand. */
+function ToolCall({ part }: { part: ToolPart }) {
+  const name = getToolOrDynamicToolName(part);
+  const done = part.state === "output-available";
+  const failed = (done && isToolError(part.output)) || part.state === "output-error";
+
   return (
-    <Message from={message.role}>
-      <MessageContent>
+    <div className="space-y-1.5">
+      {!done && part.state !== "output-error" && (
+        <p className="flex items-center gap-1.5 text-xs text-pencil">
+          <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden /> {TOOL_ACTIVITY[name] ?? name}
+        </p>
+      )}
+      {done && <ToolCard toolName={name} output={part.output} failed={failed} />}
+      <Tool>
+        <ToolHeader name={name} state={failed ? "output-error" : part.state} />
+        <ToolContent>
+          <ToolInput input={part.input} />
+          <ToolOutput
+            output={done && !failed ? readableToolOutput(part.output) : undefined}
+            errorText={
+              part.state === "output-error"
+                ? part.errorText
+                : failed
+                  ? JSON.stringify(readableToolOutput(part.output), null, 2)
+                  : undefined
+            }
+          />
+        </ToolContent>
+      </Tool>
+    </div>
+  );
+}
+
+export function ChatMessage({ message }: { message: UIMessage }) {
+  if (message.role === "user") {
+    const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+    return (
+      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-pink-soft px-4 py-2.5 text-secondary-foreground">
+        {text}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex max-w-full gap-3">
+      <GenieMark className="mt-0.5 size-7 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-3">
         {message.parts.map((part, i) => {
           const key = `${message.id}-${i}`;
           if (part.type === "text") return <MessageResponse key={key}>{part.text}</MessageResponse>;
-          if (!isToolUIPart(part)) return null;
-
-          const failed = part.state === "output-available" && isToolError(part.output);
-          const errorText =
-            part.state === "output-error"
-              ? part.errorText
-              : failed
-                ? JSON.stringify(readableToolOutput(part.output), null, 2)
-                : undefined;
-          return (
-            <Tool key={key}>
-              <ToolHeader name={getToolOrDynamicToolName(part)} state={failed ? "output-error" : part.state} />
-              <ToolContent>
-                <ToolInput input={part.input} />
-                <ToolOutput
-                  output={part.state === "output-available" && !failed ? readableToolOutput(part.output) : undefined}
-                  errorText={errorText}
-                />
-              </ToolContent>
-            </Tool>
-          );
+          if (isToolUIPart(part)) return <ToolCall key={key} part={part} />;
+          return null;
         })}
-      </MessageContent>
-    </Message>
+      </div>
+    </div>
   );
 }
