@@ -1,6 +1,6 @@
 /* Twiggy Genie design tokens.
-   The screen is leaf green, like food served on a banana leaf; your order sits on a pink
-   panel. White text on leaf is 5.3:1 and every "-ink" shade passes WCAG AA on white.
+   The screen is willow green with faded food sketches; your order sits on a pink panel.
+   Text on willow is dark (ink 8.3:1, moss 5.7:1) and every "-ink" shade passes WCAG AA on white.
    Layout and components use the standard shadcn/ui variable names, mapped below. */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -18,10 +18,11 @@
   --color-ink: var(--ink);
   --color-pencil: var(--pencil);
   --color-line: var(--line);
-  --color-leaf: var(--leaf);
-  --color-leaf-deep: var(--leaf-deep);
-  --color-leaf-soft: var(--leaf-soft);
-  --color-leaf-ink: var(--leaf-ink);
+  --color-willow: var(--willow);
+  --color-willow-deep: var(--willow-deep);
+  --color-willow-soft: var(--willow-soft);
+  --color-willow-ink: var(--willow-ink);
+  --color-moss: var(--moss);
   --color-rose: var(--rose);
   --color-rose-soft: var(--rose-soft);
   --color-rose-ink: var(--rose-ink);
@@ -56,10 +57,11 @@
 :root {
   --radius: 0.75rem;
 
-  --leaf: #2a7a4d; /* the screen */
-  --leaf-deep: #1e5e3a; /* pressed states, quiet surfaces on leaf */
-  --leaf-soft: #e1f3e7; /* light green: secondary text on leaf, "done" fills */
-  --leaf-ink: #1f6a43; /* green text on white */
+  --willow: #b8c993; /* the screen */
+  --willow-deep: #9fb27a; /* the food sketches' shade, hover on willow */
+  --willow-soft: #eef3e3; /* light green fills on white: "done", confirmed */
+  --willow-ink: #3d5a2a; /* green text and buttons on white */
+  --moss: #34472a; /* secondary text on willow */
   --rose: #f6c4d6; /* the order panel, your messages */
   --rose-soft: #fde8ef; /* light pink fills: refusals, budget notes */
   --rose-ink: #94284f; /* deep pink: stamps, the send button */
@@ -70,20 +72,20 @@
   --veg: #1e8e3e; /* Indian veg mark */
   --nonveg: #8a4b1f; /* Indian non-veg mark */
 
-  --background: var(--leaf);
-  --foreground: #ffffff;
+  --background: var(--willow);
+  --foreground: var(--ink);
   --card: var(--paper);
   --card-foreground: var(--ink);
   --popover: var(--paper);
   --popover-foreground: var(--ink);
-  --primary: var(--leaf);
+  --primary: var(--willow-ink);
   --primary-foreground: #ffffff;
   --secondary: var(--rose);
   --secondary-foreground: var(--ink);
   --muted: #f1f5f2;
   --muted-foreground: var(--pencil);
-  --accent: var(--leaf-soft);
-  --accent-foreground: var(--leaf-ink);
+  --accent: var(--willow-soft);
+  --accent-foreground: var(--willow-ink);
   --destructive: var(--rose-ink);
   --border: var(--line);
   --input: #cfd9d2;
@@ -96,6 +98,10 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Faded food sketches; panels and cards with their own colour cover them. */
+    background-image: url("/doodles.svg");
+    background-size: 480px;
+    background-attachment: fixed;
     font-feature-settings: "tnum" 0;
   }
   h1,

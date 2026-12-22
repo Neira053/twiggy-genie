@@ -1,5 +1,5 @@
 // Adapted from Vercel AI Elements (github.com/vercel/ai-elements, Apache-2.0).
-// Changes: plain JSON instead of the shiki-based CodeBlock; compact styling for the leaf-green chat.
+// Changes: plain JSON instead of the shiki-based CodeBlock; compact styling for the willow-green chat.
 "use client";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -31,9 +31,9 @@ const statusIcons: Record<ToolPart["state"], ReactNode> = {
   "approval-responded": <CheckCircleIcon className="size-3.5" />,
   "input-available": <ClockIcon className="size-3.5 animate-pulse" />,
   "input-streaming": <CircleIcon className="size-3.5" />,
-  "output-available": <CheckCircleIcon className="size-3.5 text-white" />,
-  "output-denied": <XCircleIcon className="size-3.5 text-rose" />,
-  "output-error": <XCircleIcon className="size-3.5 text-rose" />,
+  "output-available": <CheckCircleIcon className="size-3.5 text-willow-ink" />,
+  "output-denied": <XCircleIcon className="size-3.5 text-rose-ink" />,
+  "output-error": <XCircleIcon className="size-3.5 text-rose-ink" />,
 };
 
 export const ToolStatusBadge = ({ state }: { state: ToolPart["state"] }) => (
@@ -52,7 +52,7 @@ export type ToolHeaderProps = {
 export const ToolHeader = ({ className, name, state }: ToolHeaderProps) => (
   <CollapsibleTrigger
     className={cn(
-      "flex items-center gap-2 rounded-md px-1 py-0.5 text-leaf-soft hover:text-white focus-visible:outline-2 focus-visible:outline-paper",
+      "flex items-center gap-2 rounded-md px-1 py-0.5 text-moss hover:text-ink focus-visible:outline-2 focus-visible:outline-ink",
       className,
     )}
   >

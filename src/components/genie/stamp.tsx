@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  confirmed: "border-leaf-ink text-leaf-ink bg-leaf-soft/70",
-  delivered: "border-leaf-ink text-leaf-ink bg-leaf-soft/70",
+  confirmed: "border-willow-ink text-willow-ink bg-willow-soft/70",
+  delivered: "border-willow-ink text-willow-ink bg-willow-soft/70",
   cancelled: "border-rose-ink text-rose-ink bg-rose-soft/70",
   blocked: "border-rose-ink text-rose-ink bg-rose-soft/70",
 } as const;

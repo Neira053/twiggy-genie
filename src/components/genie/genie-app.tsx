@@ -18,9 +18,9 @@ import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
 import { isToolError } from "./tool-output";
 
 const STARTERS = [
-  { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper" },
-  { text: "A light lunch, nothing fried", tone: "bg-rose" },
-  { text: "A dessert under ₹150", tone: "bg-leaf-soft" },
+  { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper text-ink" },
+  { text: "A light lunch, nothing fried", tone: "bg-rose text-ink" },
+  { text: "A dessert under ₹150", tone: "bg-willow-ink text-white" },
 ];
 
 const CART_TOOLS = new Set(["add_to_cart", "preview_order", "place_order", "cancel_order"]);
@@ -125,7 +125,7 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
       <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-bold sm:text-6xl">
         What are you craving, {profile.name}?
       </h1>
-      <p className="max-w-[50ch] text-leaf-soft">
+      <p className="max-w-[50ch] text-moss">
         Ask the way you&apos;d ask a friend. Genie only picks dishes that fit your {profile.diet} diet
         {allergens && ` and skip ${allergens}`}, and never orders until you say yes.
       </p>
@@ -136,8 +136,8 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
               type="button"
               onClick={() => onPick(s.text)}
               className={cn(
-                "rounded-full px-4 py-2 text-left text-sm text-ink transition-[filter] hover:brightness-95",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper",
+                "rounded-full px-4 py-2 text-left text-sm transition-[filter] hover:brightness-95",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
                 s.tone,
               )}
             >
@@ -181,7 +181,7 @@ export function GenieApp({ profile }: { profile: Profile }) {
     <div className="flex h-dvh flex-col lg:flex-row">
       <OrderPanel profile={profile} refreshKey={ticketRefreshKey} />
 
-      <section className="flex min-h-0 flex-1 flex-col bg-leaf text-white" aria-label="Chat with Genie">
+      <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat with Genie">
         <Conversation>
           <ConversationContent className="mx-auto w-full max-w-2xl gap-6 px-4 py-8 sm:px-8">
             {messages.length === 0 ? (
@@ -189,7 +189,7 @@ export function GenieApp({ profile }: { profile: Profile }) {
             ) : (
               messages.map((m) => <ChatMessage key={m.id} message={m} />)
             )}
-            {status === "submitted" && <p className="pl-10 text-sm text-leaf-soft">Genie is thinking...</p>}
+            {status === "submitted" && <p className="pl-10 text-sm text-moss">Genie is thinking...</p>}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
@@ -205,11 +205,9 @@ export function GenieApp({ profile }: { profile: Profile }) {
           )}
           {!busy && awaitingConfirmation(messages) && (
             <div className="flex flex-wrap gap-2">
-              <Button className="bg-paper text-leaf-ink hover:bg-leaf-soft" onClick={() => send("Yes, place it")}>
-                Yes, place it
-              </Button>
+              <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
               <Button
-                className="border border-leaf-soft/70 bg-transparent text-white hover:bg-leaf-deep"
+                className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
                 onClick={() => send("No, I want to change something")}
               >
                 Change something

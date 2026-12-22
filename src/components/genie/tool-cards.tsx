@@ -139,7 +139,7 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
 
 function CartNote({ data }: { data: CartOutput }) {
   return (
-    <p className="inline-flex rounded-full bg-leaf-deep px-3 py-1 text-xs">
+    <p className="inline-flex rounded-full bg-paper/70 px-3 py-1 text-xs">
       Cart: {plural(data.item_count, "item")}, {rupees(data.total)}
     </p>
   );
@@ -199,7 +199,7 @@ function RefusalCard({ output }: { output: unknown }) {
   const err = toolErrorBody(output);
   const notForYou = err.code === "ALLERGEN_VIOLATION" || err.code === "DIET_VIOLATION";
   if (err.code === "USER_CONFIRMATION_REQUIRED") {
-    return <p className="text-xs text-leaf-soft">Genie is waiting for your yes before ordering.</p>;
+    return <p className="text-xs text-moss">Genie is waiting for your yes before ordering.</p>;
   }
   const alternatives = (err.details?.safe_alternatives ?? []) as { dish_id: string; name: string; price: number }[];
   return (

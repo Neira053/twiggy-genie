@@ -20,7 +20,7 @@ function ToolCall({ part }: { part: ToolPart }) {
   return (
     <div className="space-y-1.5">
       {!done && part.state !== "output-error" && (
-        <p className="flex items-center gap-1.5 text-xs text-leaf-soft">
+        <p className="flex items-center gap-1.5 text-xs text-moss">
           <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden /> {TOOL_ACTIVITY[name] ?? name}
         </p>
       )}

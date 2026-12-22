@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Order food by chatting with Genie, or from any AI assistant over MCP.",
 };
 
-export const viewport: Viewport = { themeColor: "#2a7a4d" };
+export const viewport: Viewport = { themeColor: "#b8c993" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

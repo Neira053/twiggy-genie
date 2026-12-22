@@ -99,7 +99,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           </div>
         </div>
       </section>
-      <section className="flex items-start justify-center bg-leaf p-4 sm:p-8 lg:items-center">
+      <section className="flex items-start justify-center p-4 sm:p-8 lg:items-center">
         <Card className="w-full max-w-md border-0">
           <CardHeader>
             <CardTitle className="font-display text-2xl">{isSignup ? "Create your account" : "Welcome back"}</CardTitle>
@@ -157,7 +157,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                       {ALLERGENS.map((a) => (
                         <label key={a} className="flex items-center gap-1.5 text-sm">
-                          <input type="checkbox" name="allergens" value={a} className="accent-leaf-ink" />
+                          <input type="checkbox" name="allergens" value={a} className="accent-willow-ink" />
                           {a.replace("_", " ")}
                         </label>
                       ))}
@@ -176,7 +176,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               <p className="text-center text-sm text-muted-foreground">
                 {isSignup ? "Already have an account? " : "New to Twiggy? "}
                 <Link
-                  className="font-medium text-leaf-ink underline-offset-4 hover:underline"
+                  className="font-medium text-willow-ink underline-offset-4 hover:underline"
                   href={isSignup ? "/login" : "/signup"}
                 >
                   {isSignup ? "Sign in" : "Create an account"}
