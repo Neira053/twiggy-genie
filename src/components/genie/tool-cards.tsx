@@ -24,7 +24,7 @@ import { readableToolOutput, toolErrorBody } from "./tool-output";
 function Spice({ level }: { level: number }) {
   if (level === 0) return null;
   return (
-    <span className="inline-flex text-pink-ink" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
+    <span className="inline-flex text-rose-ink" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
       {Array.from({ length: level }, (_, i) => (
         <FlameIcon key={i} className="size-3" aria-hidden />
       ))}
@@ -54,7 +54,7 @@ function DishRow({ name, vegType, price, spice, eta, muted }: DishRowProps) {
 }
 
 const Panel = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-  <div className={cn("rounded-lg border border-line bg-card px-3.5 py-3 text-sm", className)}>{children}</div>
+  <div className={cn("rounded-xl bg-card px-4 py-3 text-sm text-ink", className)}>{children}</div>
 );
 
 // ---------- Per-tool cards ----------
@@ -124,7 +124,7 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
           {allowed.length} of {data.dishes.length} dishes suit you
         </span>
       </header>
-      {!data.can_order && <p className="mt-1 text-xs text-pink-ink">{data.cannot_order_reason}</p>}
+      {!data.can_order && <p className="mt-1 text-xs text-rose-ink">{data.cannot_order_reason}</p>}
       <ul>
         {allowed.slice(0, MENU_PREVIEW_ROWS).map((d) => (
           <DishRow key={d.dish_id} name={d.name} vegType={d.veg_type} price={d.price} spice={d.spice_level} />
@@ -139,7 +139,7 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
 
 function CartNote({ data }: { data: CartOutput }) {
   return (
-    <p className="text-xs text-pencil">
+    <p className="inline-flex rounded-full bg-leaf-deep px-3 py-1 text-xs">
       Cart: {plural(data.item_count, "item")}, {rupees(data.total)}
     </p>
   );
@@ -147,7 +147,7 @@ function CartNote({ data }: { data: CartOutput }) {
 
 function PreviewCard({ data }: { data: PreviewOrderOutput }) {
   return (
-    <Panel className="border-sky-ink/30 bg-sky-soft/25">
+    <Panel className="ticket-edge rounded-b-none">
       <header className="flex items-baseline justify-between gap-2">
         <h3 className="font-display text-[15px] font-semibold">Your order from {data.restaurant.name}</h3>
         <span className="shrink-0 text-xs whitespace-nowrap text-pencil">about {data.eta_minutes} min</span>
@@ -168,7 +168,7 @@ function PreviewCard({ data }: { data: PreviewOrderOutput }) {
       </div>
       <p className="mt-1 text-xs text-pencil">Delivering to {data.delivery_address}</p>
       {data.requires_high_value_confirmation && (
-        <p className="mt-2 rounded-md bg-pink-soft px-2 py-1 text-xs text-pink-ink">
+        <p className="mt-2 rounded-md bg-rose-soft px-2 py-1 text-xs text-rose-ink">
           Above ₹2,000: Genie will ask you to confirm twice.
         </p>
       )}
@@ -199,23 +199,23 @@ function RefusalCard({ output }: { output: unknown }) {
   const err = toolErrorBody(output);
   const notForYou = err.code === "ALLERGEN_VIOLATION" || err.code === "DIET_VIOLATION";
   if (err.code === "USER_CONFIRMATION_REQUIRED") {
-    return <p className="text-xs text-sky-ink">Genie is waiting for your yes before ordering.</p>;
+    return <p className="text-xs text-leaf-soft">Genie is waiting for your yes before ordering.</p>;
   }
   const alternatives = (err.details?.safe_alternatives ?? []) as { dish_id: string; name: string; price: number }[];
   return (
-    <Panel className="border-pink-ink/25 bg-pink-soft/40">
-      <div className="flex items-start justify-between gap-3">
+    <Panel className="flex items-start justify-between gap-4 bg-rose-soft">
+      <div className="space-y-1">
         <p>{err.message ?? "That didn't work."}</p>
-        {notForYou && (
-          <Stamp tone="blocked" className="shrink-0 text-xs">
-            Not for you
-          </Stamp>
+        {alternatives.length > 0 && (
+          <p className="text-xs text-pencil">
+            Safe instead: {alternatives.map((a) => `${a.name} (${rupees(a.price)})`).join(", ")}
+          </p>
         )}
       </div>
-      {alternatives.length > 0 && (
-        <p className="mt-1 text-xs text-pencil">
-          Safe instead: {alternatives.map((a) => `${a.name} (${rupees(a.price)})`).join(", ")}
-        </p>
+      {notForYou && (
+        <Stamp tone="blocked" className="mt-1 shrink-0 text-xs">
+          Not for you
+        </Stamp>
       )}
     </Panel>
   );

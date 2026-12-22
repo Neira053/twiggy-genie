@@ -98,14 +98,14 @@ function ProfileCard({ profile }: { profile: Profile }) {
                     name="allergens"
                     value={a}
                     defaultChecked={profile.allergens.includes(a)}
-                    className="accent-sky-ink"
+                    className="accent-leaf-ink"
                   />
                   {a.replace("_", " ")}
                 </label>
               ))}
             </div>
           </fieldset>
-          {message && <p className={`text-sm ${message.ok ? "text-mint-ink" : "text-destructive"}`}>{message.text}</p>}
+          {message && <p className={`text-sm ${message.ok ? "text-leaf-ink" : "text-destructive"}`}>{message.text}</p>}
           <Button type="submit" disabled={pending}>
             {pending ? "Saving..." : "Save"}
           </Button>
@@ -134,8 +134,8 @@ function McpCard({ mcpUrl }: { mcpUrl: string }) {
       <CardHeader>
         <CardTitle>Use Twiggy from other assistants</CardTitle>
         <CardDescription>
-          Connect Claude Desktop, Cursor or any MCP client to <code className="text-foreground">{mcpUrl}</code> with a
-          personal token. Creating a new token turns off the old one.
+          Connect Claude Desktop, Cursor or any MCP client to <code className="font-medium text-ink">{mcpUrl}</code>{" "}
+          with a personal token. Creating a new token turns off the old one.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

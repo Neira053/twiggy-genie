@@ -1,10 +1,10 @@
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  confirmed: "border-mint-ink text-mint-ink bg-mint-soft/60",
-  delivered: "border-mint-ink text-mint-ink bg-mint-soft/60",
-  cancelled: "border-pink-ink text-pink-ink bg-pink-soft/60",
-  blocked: "border-pink-ink text-pink-ink bg-pink-soft/60",
+  confirmed: "border-leaf-ink text-leaf-ink bg-leaf-soft/70",
+  delivered: "border-leaf-ink text-leaf-ink bg-leaf-soft/70",
+  cancelled: "border-rose-ink text-rose-ink bg-rose-soft/70",
+  blocked: "border-rose-ink text-rose-ink bg-rose-soft/70",
 } as const;
 
 /**

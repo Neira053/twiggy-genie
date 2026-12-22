@@ -20,7 +20,7 @@ function ToolCall({ part }: { part: ToolPart }) {
   return (
     <div className="space-y-1.5">
       {!done && part.state !== "output-error" && (
-        <p className="flex items-center gap-1.5 text-xs text-pencil">
+        <p className="flex items-center gap-1.5 text-xs text-leaf-soft">
           <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden /> {TOOL_ACTIVITY[name] ?? name}
         </p>
       )}
@@ -48,11 +48,7 @@ function ToolCall({ part }: { part: ToolPart }) {
 export function ChatMessage({ message }: { message: UIMessage }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-    return (
-      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-pink-soft px-4 py-2.5 text-secondary-foreground">
-        {text}
-      </div>
-    );
+    return <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-rose px-4 py-2.5 text-ink">{text}</div>;
   }
 
   return (

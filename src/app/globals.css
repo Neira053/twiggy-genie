@@ -1,6 +1,6 @@
 /* Twiggy Genie design tokens.
-   Palette: sky blue, light pink and light green. Pastels are fills only; each has a
-   deep "ink" shade for text and icons so everything stays readable (WCAG AA).
+   The screen is leaf green, like food served on a banana leaf; your order sits on a pink
+   panel. White text on leaf is 5.3:1 and every "-ink" shade passes WCAG AA on white.
    Layout and components use the standard shadcn/ui variable names, mapped below. */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -18,12 +18,13 @@
   --color-ink: var(--ink);
   --color-pencil: var(--pencil);
   --color-line: var(--line);
-  --color-sky-soft: var(--sky);
-  --color-sky-ink: var(--sky-ink);
-  --color-pink-soft: var(--pink);
-  --color-pink-ink: var(--pink-ink);
-  --color-mint-soft: var(--mint);
-  --color-mint-ink: var(--mint-ink);
+  --color-leaf: var(--leaf);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-leaf-soft: var(--leaf-soft);
+  --color-leaf-ink: var(--leaf-ink);
+  --color-rose: var(--rose);
+  --color-rose-soft: var(--rose-soft);
+  --color-rose-ink: var(--rose-ink);
   --color-veg: var(--veg);
   --color-nonveg: var(--nonveg);
 
@@ -55,37 +56,38 @@
 :root {
   --radius: 0.75rem;
 
-  --paper: #f6fafd; /* page: white with a breath of sky */
-  --ink: #1d2b3a; /* text */
-  --pencil: #5b6876; /* secondary text */
-  --line: #d6e2eb; /* hairlines and borders */
-  --sky: #a9dcf7; /* sky blue: brand, buttons, Genie */
-  --sky-ink: #155e8c;
-  --pink: #f9d7e3; /* light pink: you, and "not for you" */
-  --pink-ink: #a3375f;
-  --mint: #cff0d9; /* light green: confirmed, on its way */
-  --mint-ink: #22704a;
-  --veg: #1e8e3e; /* Indian veg mark (kept saturated, unlike the light green) */
+  --leaf: #2a7a4d; /* the screen */
+  --leaf-deep: #1e5e3a; /* pressed states, quiet surfaces on leaf */
+  --leaf-soft: #e1f3e7; /* light green: secondary text on leaf, "done" fills */
+  --leaf-ink: #1f6a43; /* green text on white */
+  --rose: #f6c4d6; /* the order panel, your messages */
+  --rose-soft: #fde8ef; /* light pink fills: refusals, budget notes */
+  --rose-ink: #94284f; /* deep pink: stamps, the send button */
+  --paper: #ffffff; /* cards and the ticket */
+  --ink: #1d2a22; /* text on paper and pink */
+  --pencil: #5a675f; /* secondary text on paper */
+  --line: #e1e7e3; /* hairlines on paper */
+  --veg: #1e8e3e; /* Indian veg mark */
   --nonveg: #8a4b1f; /* Indian non-veg mark */
 
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --card: #ffffff;
+  --background: var(--leaf);
+  --foreground: #ffffff;
+  --card: var(--paper);
   --card-foreground: var(--ink);
-  --popover: #ffffff;
+  --popover: var(--paper);
   --popover-foreground: var(--ink);
-  --primary: var(--sky);
-  --primary-foreground: #0d3954;
-  --secondary: var(--pink);
-  --secondary-foreground: #6b2141;
-  --muted: #edf3f7;
+  --primary: var(--leaf);
+  --primary-foreground: #ffffff;
+  --secondary: var(--rose);
+  --secondary-foreground: var(--ink);
+  --muted: #f1f5f2;
   --muted-foreground: var(--pencil);
-  --accent: var(--mint);
-  --accent-foreground: #1a5638;
-  --destructive: var(--pink-ink);
+  --accent: var(--leaf-soft);
+  --accent-foreground: var(--leaf-ink);
+  --destructive: var(--rose-ink);
   --border: var(--line);
-  --input: var(--line);
-  --ring: var(--sky-ink);
+  --input: #cfd9d2;
+  --ring: var(--rose-ink);
 }
 
 @layer base {
@@ -107,7 +109,10 @@
 /* The order ticket's torn, zig-zag bottom edge. */
 .ticket-edge {
   --tooth: 10px;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / calc(2 * var(--tooth))
+      var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat;
   padding-bottom: calc(var(--tooth) + 1rem);
 }
 

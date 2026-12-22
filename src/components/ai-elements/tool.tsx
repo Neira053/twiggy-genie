@@ -1,5 +1,5 @@
 // Adapted from Vercel AI Elements (github.com/vercel/ai-elements, Apache-2.0).
-// Changes: plain JSON instead of the shiki-based CodeBlock; compact styling in the Twiggy palette.
+// Changes: plain JSON instead of the shiki-based CodeBlock; compact styling for the leaf-green chat.
 "use client";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -27,17 +27,17 @@ const statusLabels: Record<ToolPart["state"], string> = {
 };
 
 const statusIcons: Record<ToolPart["state"], ReactNode> = {
-  "approval-requested": <ClockIcon className="size-3.5 text-sky-ink" />,
-  "approval-responded": <CheckCircleIcon className="size-3.5 text-sky-ink" />,
-  "input-available": <ClockIcon className="size-3.5 animate-pulse text-pencil" />,
-  "input-streaming": <CircleIcon className="size-3.5 text-pencil" />,
-  "output-available": <CheckCircleIcon className="size-3.5 text-mint-ink" />,
-  "output-denied": <XCircleIcon className="size-3.5 text-pink-ink" />,
-  "output-error": <XCircleIcon className="size-3.5 text-pink-ink" />,
+  "approval-requested": <ClockIcon className="size-3.5" />,
+  "approval-responded": <CheckCircleIcon className="size-3.5" />,
+  "input-available": <ClockIcon className="size-3.5 animate-pulse" />,
+  "input-streaming": <CircleIcon className="size-3.5" />,
+  "output-available": <CheckCircleIcon className="size-3.5 text-white" />,
+  "output-denied": <XCircleIcon className="size-3.5 text-rose" />,
+  "output-error": <XCircleIcon className="size-3.5 text-rose" />,
 };
 
 export const ToolStatusBadge = ({ state }: { state: ToolPart["state"] }) => (
-  <span className="inline-flex items-center gap-1 text-pencil">
+  <span className="inline-flex items-center gap-1">
     {statusIcons[state]}
     {statusLabels[state]}
   </span>
@@ -52,7 +52,7 @@ export type ToolHeaderProps = {
 export const ToolHeader = ({ className, name, state }: ToolHeaderProps) => (
   <CollapsibleTrigger
     className={cn(
-      "flex items-center gap-2 rounded-md px-1 py-0.5 text-pencil hover:text-ink focus-visible:outline-2 focus-visible:outline-sky-ink",
+      "flex items-center gap-2 rounded-md px-1 py-0.5 text-leaf-soft hover:text-white focus-visible:outline-2 focus-visible:outline-paper",
       className,
     )}
   >
@@ -65,7 +65,7 @@ export const ToolHeader = ({ className, name, state }: ToolHeaderProps) => (
 
 export const ToolContent = ({ className, ...props }: ComponentProps<typeof CollapsibleContent>) => (
   <CollapsibleContent
-    className={cn("space-y-3 px-3 pb-3 text-popover-foreground outline-none", className)}
+    className={cn("mt-1.5 space-y-3 rounded-lg bg-card p-3 text-card-foreground outline-none", className)}
     {...props}
   />
 );
@@ -82,7 +82,7 @@ const JsonBlock = ({ value, tone = "muted" }: { value: unknown; tone?: "muted" |
 );
 
 const SectionTitle = ({ children }: { children: ReactNode }) => (
-  <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">{children}</h4>
+  <h4 className="text-xs font-medium text-muted-foreground">{children}</h4>
 );
 
 export const ToolInput = ({ input }: { input: unknown }) => (
