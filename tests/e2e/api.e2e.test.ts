@@ -529,5 +529,13 @@ describe("I. Genie web app routes", () => {
     });
     const cookie = sessionCookie(signup.headers);
     expect((await api("/api/chat", { cookie, json: { messages: "nope" } })).status).toBe(400);
+    expect((await api("/api/chat", { token: "twg_not-a-real-token", json: { messages: [] } })).status).toBe(401);
+  });
+
+  it("lets the eval script chat with a bearer token from /api/eval/token", async () => {
+    const token = await evalToken(VEG_BLR);
+    const hello = { messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] }] };
+    // Authenticated; the CI server has no model, so a valid request stops at 503 (or streams, if it has one).
+    expect([200, 503]).toContain((await api("/api/chat", { token, json: hello })).status);
   });
 });

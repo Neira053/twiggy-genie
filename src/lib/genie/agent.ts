@@ -27,9 +27,19 @@ export type GenieTurnOptions = {
   abortSignal?: AbortSignal;
   /** How to reach the MCP server; defaults to the global fetch. Tests pass the route handler here. */
   mcpFetch?: typeof fetch;
+  /** Called after each model step (the chat route uses it to add up usage and cost). */
+  onStepEnd?: (step: { providerMetadata?: Record<string, Record<string, unknown> | undefined> }) => void;
 };
 
-export async function runGenieTurn({ user, messages, baseUrl, model, abortSignal, mcpFetch }: GenieTurnOptions) {
+export async function runGenieTurn({
+  user,
+  messages,
+  baseUrl,
+  model,
+  abortSignal,
+  mcpFetch,
+  onStepEnd,
+}: GenieTurnOptions) {
   const token = await issueToken(user.id, "genie", TURN_TOKEN_TTL_SECONDS);
   const mcp = await createMCPClient({
     transport: {
@@ -57,6 +67,7 @@ export async function runGenieTurn({ user, messages, baseUrl, model, abortSignal
       tools,
       stopWhen: isStepCount(MAX_STEPS),
       abortSignal,
+      onStepEnd,
       onFinish: cleanup,
       onError: cleanup,
       onAbort: cleanup,

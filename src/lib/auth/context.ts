@@ -9,10 +9,10 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, type User } from "@/db/schema";
 import { CommerceError } from "@/lib/errors";
-import { userFromToken } from "./tokens";
+import { tokenOwner, type TokenLabel } from "./tokens";
 import { SESSION_COOKIE, verifySessionJwt } from "./session";
 
-export type AuthContext = { user: User; via: "bearer" | "session" };
+export type AuthContext = { user: User; via: "bearer"; tokenLabel: TokenLabel } | { user: User; via: "session" };
 
 function readCookie(req: Request, name: string): string | null {
   const header = req.headers.get("cookie");
@@ -34,8 +34,8 @@ export function bearerFrom(req: Request): string | null {
 export async function authenticate(req: Request): Promise<AuthContext | null> {
   const bearer = bearerFrom(req);
   if (bearer) {
-    const user = await userFromToken(bearer);
-    return user ? { user, via: "bearer" } : null;
+    const owner = await tokenOwner(bearer);
+    return owner ? { user: owner.user, via: "bearer", tokenLabel: owner.label } : null;
   }
   const jwt = readCookie(req, SESSION_COOKIE);
   if (jwt) {

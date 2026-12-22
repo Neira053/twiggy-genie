@@ -1,0 +1,47 @@
+name: Evals
+
+# Run by hand (Actions tab -> Evals -> Run workflow) against a deployed Twiggy.
+# Needs no secrets: the app being tested talks to the model, not this job.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Twiggy URL to evaluate, e.g. https://your-app.vercel.app"
+        required: true
+      ids:
+        description: "Intent ids, e.g. 1-25 (blank runs all 40)"
+        required: false
+        default: ""
+      concurrency:
+        description: "Intents run at the same time"
+        required: false
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Inputs go through env, not straight into the script, so they can't inject shell.
+      - name: Run the sample intents end to end
+        run: npm run eval -- --base-url "$BASE_URL" --ids "$IDS" --concurrency "$CONCURRENCY"
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          IDS: ${{ inputs.ids }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/

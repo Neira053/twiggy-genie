@@ -39,9 +39,14 @@ export async function revokeToken(token: string) {
 }
 
 export async function userFromToken(token: string): Promise<User | null> {
+  return (await tokenOwner(token))?.user ?? null;
+}
+
+/** The user behind an active (not revoked, not expired) token, and what the token was issued for. */
+export async function tokenOwner(token: string): Promise<{ user: User; label: TokenLabel } | null> {
   if (!token.startsWith(TOKEN_PREFIX)) return null;
   const rows = await db
-    .select({ user: users, tokenId: apiTokens.id })
+    .select({ user: users, tokenId: apiTokens.id, label: apiTokens.label })
     .from(apiTokens)
     .innerJoin(users, eq(users.id, apiTokens.userId))
     .where(
@@ -59,7 +64,7 @@ export async function userFromToken(token: string): Promise<User | null> {
     .set({ lastUsedAt: new Date() })
     .where(eq(apiTokens.id, rows[0].tokenId))
     .catch(() => {});
-  return rows[0].user;
+  return { user: rows[0].user, label: rows[0].label as TokenLabel };
 }
 
 export async function revokeTokens(userId: string, label: TokenLabel) {

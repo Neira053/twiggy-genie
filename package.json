@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run -c vitest.e2e.config.ts",
-    "verify": "bash scripts/verify.sh 3"
+    "verify": "bash scripts/verify.sh 3",
+    "eval": "tsx scripts/eval/run.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.147",

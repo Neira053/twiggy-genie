@@ -340,10 +340,18 @@ describe("POST /api/chat", () => {
     vi.unstubAllEnvs();
   });
 
-  it("needs a signed-in session (a bearer token is not enough)", async () => {
-    const { token } = await createEvalUser(EvalProfileInput.parse({ diet: "veg", city: "Pune" }));
-    expect((await chat({ messages: [userMessage("hi")] })).status).toBe(401);
-    expect((await chat({ messages: [userMessage("hi")] }, { authorization: `Bearer ${token}` })).status).toBe(401);
+  it("takes a session or a Twiggy bearer token, but not Genie's own turn token", async () => {
+    for (const k of ["GOOGLE_GENERATIVE_AI_API_KEY", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "VERCEL"])
+      vi.stubEnv(k, ""); // so an accepted request stops at 503 instead of calling a model
+    const { user, token } = await createEvalUser(EvalProfileInput.parse({ diet: "veg", city: "Pune" }));
+    const genieToken = await issueToken(user.id, "genie", 600);
+    const as = (authorization?: string) =>
+      chat({ messages: [userMessage("hi")] }, authorization ? { authorization } : {});
+
+    expect((await as()).status).toBe(401);
+    expect((await as("Bearer twg_not-a-real-token")).status).toBe(401);
+    expect((await as(`Bearer ${genieToken}`)).status).toBe(401);
+    expect((await as(`Bearer ${token}`)).status).toBe(503); // authenticated; no model here
   });
 
   it("rejects malformed or unreasonable conversations with 400", async () => {

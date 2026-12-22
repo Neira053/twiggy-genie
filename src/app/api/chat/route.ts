@@ -1,6 +1,8 @@
 /**
- * POST /api/chat: one Genie turn, streamed to the browser (AI SDK UI message stream).
- * Needs the signed-in web session; the conversation itself is kept by the client.
+ * POST /api/chat: one Genie turn, streamed as an AI SDK UI message stream.
+ * Works with the web session (the Genie site) or a Twiggy bearer token (the eval
+ * script). The conversation itself is kept by the client. The finished reply
+ * carries usage metadata: model, steps, tokens and the gateway's cost.
  */
 import { convertToModelMessages, validateUIMessages, type UIMessage } from "ai";
 import { z } from "zod";
@@ -8,8 +10,9 @@ import { authenticate } from "@/lib/auth/context";
 import { CommerceError } from "@/lib/errors";
 import { errorResponse, parseBody } from "@/lib/http";
 import { runGenieTurn } from "@/lib/genie/agent";
-import { genieConfigured } from "@/lib/genie/model";
+import { genieConfigured, genieModelId } from "@/lib/genie/model";
 import { assertGenieRateLimit } from "@/lib/genie/rate-limit";
+import { createUsageTracker } from "@/lib/genie/usage";
 
 export const maxDuration = 60;
 
@@ -32,8 +35,9 @@ function assertValidLastMessage(messages: UIMessage[]) {
 export async function POST(req: Request) {
   try {
     const ctx = await authenticate(req);
-    if (!ctx || ctx.via !== "session") {
-      throw new CommerceError("UNAUTHORIZED", "Sign in to chat with Genie.");
+    // Genie's own per-turn token can't start another Genie turn.
+    if (!ctx || (ctx.via === "bearer" && ctx.tokenLabel === "genie")) {
+      throw new CommerceError("UNAUTHORIZED", "Sign in, or send a Twiggy bearer token, to chat with Genie.");
     }
 
     const { messages } = await parseBody(req, ChatBody);
@@ -50,13 +54,16 @@ export async function POST(req: Request) {
     }
     await assertGenieRateLimit(ctx.user.id);
 
+    const usage = createUsageTracker(genieModelId());
     const result = await runGenieTurn({
       user: ctx.user,
       messages: await convertToModelMessages(uiMessages),
       baseUrl: process.env.APP_URL ?? new URL(req.url).origin,
       abortSignal: req.signal,
+      onStepEnd: usage.recordStep,
     });
     return result.toUIMessageStreamResponse({
+      messageMetadata: ({ part }) => (part.type === "finish" ? { usage: usage.summary(part.totalUsage) } : undefined),
       onError: () => "Genie hit a problem. Please try again.",
     });
   } catch (err) {
