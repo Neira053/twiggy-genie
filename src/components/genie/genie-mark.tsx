@@ -1,11 +1,11 @@
 import { cn } from "@/lib/utils";
 
-/** Genie's mark: a white dot with a green spark. It reads on both the willow-green chat and the pink panel. */
+/** Genie's mark: a white dot with a green spark. It reads on both the sage-green chat and the pink panel. */
 export function GenieMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8", className)}>
       <circle cx="16" cy="16" r="16" fill="var(--paper)" />
-      <path d="M16 7.5l1.9 5.6 5.6 1.9-5.6 1.9L16 22.5l-1.9-5.6L8.5 15l5.6-1.9z" fill="var(--willow-ink)" />
+      <path d="M16 7.5l1.9 5.6 5.6 1.9-5.6 1.9L16 22.5l-1.9-5.6L8.5 15l5.6-1.9z" fill="var(--sage-ink)" />
       <circle cx="23.5" cy="22.5" r="2" fill="var(--rose-ink)" />
     </svg>
   );

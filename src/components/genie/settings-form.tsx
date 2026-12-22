@@ -98,16 +98,14 @@ function ProfileCard({ profile }: { profile: Profile }) {
                     name="allergens"
                     value={a}
                     defaultChecked={profile.allergens.includes(a)}
-                    className="accent-willow-ink"
+                    className="accent-sage-ink"
                   />
                   {a.replace("_", " ")}
                 </label>
               ))}
             </div>
           </fieldset>
-          {message && (
-            <p className={`text-sm ${message.ok ? "text-willow-ink" : "text-destructive"}`}>{message.text}</p>
-          )}
+          {message && <p className={`text-sm ${message.ok ? "text-sage-ink" : "text-destructive"}`}>{message.text}</p>}
           <Button type="submit" disabled={pending}>
             {pending ? "Saving..." : "Save"}
           </Button>

@@ -152,7 +152,7 @@ function OrderLines({ order }: { order: OrderOutput }) {
               <span
                 className={cn(
                   "flex size-4 items-center justify-center rounded-full border",
-                  step.reached ? "border-willow-ink bg-willow-soft text-willow-ink" : "border-line",
+                  step.reached ? "border-sage-ink bg-sage-soft text-sage-ink" : "border-line",
                 )}
               >
                 {step.reached && <CheckIcon className="size-3" aria-hidden />}

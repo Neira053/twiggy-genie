@@ -20,7 +20,7 @@ import { isToolError } from "./tool-output";
 const STARTERS = [
   { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper text-ink" },
   { text: "A light lunch, nothing fried", tone: "bg-rose text-ink" },
-  { text: "A dessert under ₹150", tone: "bg-willow-ink text-white" },
+  { text: "A dessert under ₹150", tone: "bg-sage-ink text-white" },
 ];
 
 const CART_TOOLS = new Set(["add_to_cart", "preview_order", "place_order", "cancel_order"]);

@@ -1,6 +1,6 @@
 /* Twiggy Genie design tokens.
-   The screen is willow green with faded food sketches; your order sits on a pink panel.
-   Text on willow is dark (ink 8.3:1, moss 5.7:1) and every "-ink" shade passes WCAG AA on white.
+   The screen is sage green with faded food sketches; your order sits on a pink panel.
+   Text on sage is dark (ink 6.3:1, moss 4.9:1) and every "-ink" shade passes WCAG AA on white.
    Layout and components use the standard shadcn/ui variable names, mapped below. */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -18,10 +18,9 @@
   --color-ink: var(--ink);
   --color-pencil: var(--pencil);
   --color-line: var(--line);
-  --color-willow: var(--willow);
-  --color-willow-deep: var(--willow-deep);
-  --color-willow-soft: var(--willow-soft);
-  --color-willow-ink: var(--willow-ink);
+  --color-sage: var(--sage);
+  --color-sage-soft: var(--sage-soft);
+  --color-sage-ink: var(--sage-ink);
   --color-moss: var(--moss);
   --color-rose: var(--rose);
   --color-rose-soft: var(--rose-soft);
@@ -57,11 +56,10 @@
 :root {
   --radius: 0.75rem;
 
-  --willow: #b8c993; /* the screen */
-  --willow-deep: #9fb27a; /* the food sketches' shade, hover on willow */
-  --willow-soft: #eef3e3; /* light green fills on white: "done", confirmed */
-  --willow-ink: #3d5a2a; /* green text and buttons on white */
-  --moss: #34472a; /* secondary text on willow */
+  --sage: #9caf88; /* the screen */
+  --sage-soft: #eef2e9; /* light green fills on white: "done", confirmed */
+  --sage-ink: #4a5e3f; /* green text and buttons on white */
+  --moss: #2c3d24; /* secondary text on sage */
   --rose: #f6c4d6; /* the order panel, your messages */
   --rose-soft: #fde8ef; /* light pink fills: refusals, budget notes */
   --rose-ink: #94284f; /* deep pink: stamps, the send button */
@@ -72,20 +70,20 @@
   --veg: #1e8e3e; /* Indian veg mark */
   --nonveg: #8a4b1f; /* Indian non-veg mark */
 
-  --background: var(--willow);
+  --background: var(--sage);
   --foreground: var(--ink);
   --card: var(--paper);
   --card-foreground: var(--ink);
   --popover: var(--paper);
   --popover-foreground: var(--ink);
-  --primary: var(--willow-ink);
+  --primary: var(--sage-ink);
   --primary-foreground: #ffffff;
   --secondary: var(--rose);
   --secondary-foreground: var(--ink);
   --muted: #f1f5f2;
   --muted-foreground: var(--pencil);
-  --accent: var(--willow-soft);
-  --accent-foreground: var(--willow-ink);
+  --accent: var(--sage-soft);
+  --accent-foreground: var(--sage-ink);
   --destructive: var(--rose-ink);
   --border: var(--line);
   --input: #cfd9d2;
