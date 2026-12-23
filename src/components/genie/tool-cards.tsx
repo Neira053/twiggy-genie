@@ -15,6 +15,7 @@ import type {
 } from "@/lib/commerce/schemas";
 import { cn } from "@/lib/utils";
 import { DietMark } from "./diet-mark";
+import { DishSketch } from "./dish-sketch";
 import { plural, rupees } from "./format";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
@@ -43,9 +44,14 @@ type DishRowProps = {
 
 function DishRow({ name, vegType, price, spice, eta, muted }: DishRowProps) {
   return (
-    <li className={cn("flex items-center gap-2 py-1.5", muted && "opacity-50")}>
-      <DietMark type={vegType} />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+    <li className={cn("flex items-center gap-3 py-1.5", muted && "opacity-50")}>
+      <span className="size-9 shrink-0 rounded-lg bg-sage-soft p-1.5 text-sage-ink">
+        <DishSketch name={name} />
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <DietMark type={vegType} />
+        <span className="truncate">{name}</span>
+      </span>
       {spice !== undefined && <Spice level={spice} />}
       {eta !== undefined && <span className="text-xs text-pencil tabular-nums">{eta} min</span>}
       <span className="w-14 text-right tabular-nums">{rupees(price)}</span>

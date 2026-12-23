@@ -90,6 +90,7 @@ How it works:
 - **"Wait for yes" in code** (`src/lib/genie/confirmation.ts`). Genie's `place_order` is wrapped: it only runs if `preview_order` succeeded in an earlier turn, every user message since then is a plain yes ("yes", "ok place it", "haan kar do", 👍), and the cart hasn't changed. Above ₹2,000 it needs two separate yeses; over the user's budget, the yes to a preview that said so covers it. The model can't argue past it: the check reads the conversation, not the model's claims.
 - **Ask vs act** is guided by the system prompt (`src/lib/genie/prompt.ts`): act on any food signal, ask exactly one question only when there's nothing to search on.
 - **Limits:** 10 Genie turns per user per minute, 2,000 characters per message, 10 tool steps per turn.
+- **Dish sketches.** The dataset has no images, so dish rows show a small line drawing of the kind of dish (dosa, biryani, curry...), mapped from the name in `dish-kind.ts`; a test checks all 46 dishes get one. They are illustrations, so they never contradict a dish's facts the way a stock photo could.
 - **Scripts can chat too.** `/api/chat` takes the web session or a Twiggy bearer token (not Genie's own turn token), and each finished reply carries usage metadata: model, steps, tokens and the AI Gateway's cost when it reports one. The eval script uses both.
 
 **Model.** Genie uses `anthropic/claude-haiku-5.5` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). Deployed on Vercel it authenticates with the project's OIDC token, so there is no API key to manage. Locally, set `AI_GATEWAY_API_KEY`. Switch models with `GENIE_MODEL` (e.g. `google/gemini-3.8-flash`); for Google models you can use your own `GOOGLE_GENERATIVE_AI_API_KEY` instead of the gateway. With no model access `/api/chat` answers `503`.
@@ -161,11 +162,11 @@ E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP test
 
 | Suite                       | Tests | What it covers                                                                                                                                                               |
 | --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids                                     |
-| `tests/commerce.test.ts`    | 35    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                                                               |
-| `tests/genie.test.ts`       | 49    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` auth and limits, chat UI logic, model choice |
+| `tests/rules.test.ts`       | 22    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids                                     |
+| `tests/commerce.test.ts`    | 38    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                                                               |
+| `tests/genie.test.ts`       | 57    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` auth and limits, chat UI logic, model choice |
 | `tests/eval.test.ts`        | 22    | The eval harness: judge, simulated user, report maths, and whole intents through the real routes with a scripted model                                                       |
-| `tests/e2e/api.e2e.test.ts` | 72    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                                           |
+| `tests/e2e/api.e2e.test.ts` | 73    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                                           |
 | `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                                                     |
 
 CI runs all of them on every push (see the badge above). The schema is managed with Drizzle migrations (`npm run db:generate` after changing `src/db/schema.ts`); CHECK constraints keep impossible values (quantity 0 or 50, spice 9) out of the database even if application code has a bug.

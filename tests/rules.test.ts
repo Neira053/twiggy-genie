@@ -8,6 +8,7 @@ import { statusAt, minutesRemaining, phaseStarts } from "@/lib/simulator";
 import { queryTokens } from "@/lib/commerce/text-match";
 import { normalizeDishId, normalizeRestaurantId } from "@/lib/commerce/ids";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { dishKind } from "@/components/genie/dish-kind";
 
 describe("diet rules", () => {
   const veg = { vegType: "veg" as const, jainFriendly: false };
@@ -152,5 +153,24 @@ describe("passwords", () => {
     const hash = await hashPassword("correct-horse");
     expect(await verifyPassword("correct-horse", hash)).toBe(true);
     expect(await verifyPassword("wrong", hash)).toBe(false);
+  });
+});
+
+describe("dish sketches", () => {
+  const dishes: { name: string }[] = JSON.parse(readFileSync("data/dishes.json", "utf8"));
+
+  it("gives every dish in the dataset its own kind of drawing (none falls back to the plate)", () => {
+    const names = new Set(dishes.map((d) => d.name));
+    const unmatched = [...names].filter((n) => dishKind(n) === "plate");
+    expect(unmatched).toEqual([]);
+  });
+
+  it("picks the specific dish before the general one", () => {
+    expect(dishKind("Vada Pav (Large)")).toBe("bun");
+    expect(dishKind("Medu Vada")).toBe("vada");
+    expect(dishKind("Crab Masala (Coastal)")).toBe("crab");
+    expect(dishKind("Paneer Butter Masala")).toBe("curry");
+    expect(dishKind("Egg Fried Rice")).toBe("rice");
+    expect(dishKind("Something new")).toBe("plate");
   });
 });
