@@ -13,12 +13,13 @@ import { runGenieTurn } from "@/lib/genie/agent";
 import { genieConfigured, genieModelId } from "@/lib/genie/model";
 import { assertGenieRateLimit } from "@/lib/genie/rate-limit";
 import { createUsageTracker } from "@/lib/genie/usage";
+import { MAX_MESSAGE_CHARS } from "@/components/genie/chat-state";
 
 export const maxDuration = 60;
 
 /** A long chat is cut to its most recent messages; the cart and orders live on the server anyway. */
 const MAX_MESSAGES = 40;
-const MAX_USER_MESSAGE_CHARS = 2000;
+const MAX_USER_MESSAGE_CHARS = MAX_MESSAGE_CHARS; // the web message box stops at the same length
 
 const ChatBody = z.object({ messages: z.array(z.unknown()).min(1) });
 
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     const ctx = await authenticate(req);
     // Genie's own per-turn token can't start another Genie turn.
     if (!ctx || (ctx.via === "bearer" && ctx.tokenLabel === "genie")) {
-      throw new CommerceError("UNAUTHORIZED", "Sign in, or send a Twiggy bearer token, to chat with Genie.");
+      throw new CommerceError("UNAUTHORIZED", "Please sign in again to chat with Genie.");
     }
 
     const { messages } = await parseBody(req, ChatBody);

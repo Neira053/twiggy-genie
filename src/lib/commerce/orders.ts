@@ -332,6 +332,7 @@ async function present(order: Order): Promise<OrderOutput> {
       reached: status !== "CANCELLED" && p.at <= now,
     })),
     can_cancel: canCancel(status),
+    cancel_reason: status === "CANCELLED" ? order.cancelReason : null,
     simulation_speed: order.simSpeed,
   };
 }

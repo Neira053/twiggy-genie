@@ -1,0 +1,47 @@
+import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from "ai";
+import { isAffirmative } from "@/lib/genie/confirmation";
+import { isToolError } from "./tool-output";
+
+/** The longest message /api/chat accepts; the message box stops there. */
+export const MAX_MESSAGE_CHARS = 2000;
+
+/**
+ * True when Genie is waiting for a "yes": its latest preview still stands (no cart
+ * change or order since) and you've only said yes since it. Mirrors the server's
+ * gate, so the buttons also show for the second "yes" above ₹2,000, and never when
+ * a tap would be refused.
+ */
+export function awaitingConfirmation(messages: UIMessage[]): boolean {
+  if (messages.at(-1)?.role !== "assistant") return false;
+  let previewAt = -1;
+  messages.forEach((m, i) => {
+    for (const p of m.parts) {
+      if (!isToolUIPart(p) || p.state !== "output-available" || isToolError(p.output)) continue;
+      const name = getToolOrDynamicToolName(p);
+      if (name === "preview_order") previewAt = i;
+      else if (name === "add_to_cart" || name === "place_order" || name === "cancel_order") previewAt = -1;
+    }
+  });
+  if (previewAt === -1) return false;
+  return messages
+    .slice(previewAt + 1)
+    .filter((m) => m.role === "user")
+    .every((m) => isAffirmative(m.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")));
+}
+
+const DEFAULT_CHAT_ERROR = "Genie couldn't answer that. Your cart is unchanged.";
+
+/**
+ * What to tell you when a chat request fails. The chat transport puts the server's
+ * response body in the error message; when that is a Twiggy error, its message
+ * ("You're sending messages too quickly...") says more than a generic line.
+ */
+export function chatErrorText(error: Error | undefined): string {
+  try {
+    const message = (JSON.parse(error?.message ?? "") as { error?: { message?: unknown } }).error?.message;
+    if (typeof message === "string" && message.trim()) return message;
+  } catch {
+    // not a JSON body (network failure, stream error): fall through
+  }
+  return DEFAULT_CHAT_ERROR;
+}

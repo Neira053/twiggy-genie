@@ -391,6 +391,17 @@ describe("profile changes between preview and place", () => {
 });
 
 describe("accounts", () => {
+  it("moving city resets the address, even when a form sends the old one back", async () => {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru" });
+    const withStreet = await updateProfile(user, { address_line: "12 MG Road, Bengaluru" });
+    // What the settings form sends: every field, the old address unchanged.
+    const moved = await updateProfile(withStreet, { city: "Mumbai", address_line: "12 MG Road, Bengaluru" });
+    expect(moved).toMatchObject({ city: "Mumbai", addressLine: "City centre, Mumbai", lat: 19.05897, lng: 72.87822 });
+    // A new address typed in the same save is kept.
+    const typed = await updateProfile(moved, { city: "Pune", address_line: "FC Road, Pune" });
+    expect(typed).toMatchObject({ city: "Pune", addressLine: "FC Road, Pune", lat: 18.51159 });
+  });
+
   it("handles two simultaneous sign-ups with one email without a server error", async () => {
     const input = SignupInput.parse({ email: `race.${Date.now()}@example.com`, password: "long-enough", city: "Pune" });
     const results = await Promise.allSettled([signup(input), signup(input), signup(input)]);

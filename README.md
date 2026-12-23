@@ -159,14 +159,14 @@ npm run verify                                       # the full pipeline 3 times
 E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP tests against a running server
 ```
 
-| Suite                       | Tests | What it covers                                                                                                                                       |
-| --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids             |
-| `tests/commerce.test.ts`    | 34    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                                       |
-| `tests/genie.test.ts`       | 45    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` limits, model choice |
-| `tests/eval.test.ts`        | 21    | The eval harness: judge, simulated user, report maths, and whole intents through the real routes with a scripted model                               |
-| `tests/e2e/api.e2e.test.ts` | 72    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                   |
-| `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                             |
+| Suite                       | Tests | What it covers                                                                                                                                                               |
+| --------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/rules.test.ts`       | 20    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids                                     |
+| `tests/commerce.test.ts`    | 35    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run)                                                                               |
+| `tests/genie.test.ts`       | 49    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` auth and limits, chat UI logic, model choice |
+| `tests/eval.test.ts`        | 22    | The eval harness: judge, simulated user, report maths, and whole intents through the real routes with a scripted model                                                       |
+| `tests/e2e/api.e2e.test.ts` | 72    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                                           |
+| `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                                                     |
 
 CI runs all of them on every push (see the badge above). The schema is managed with Drizzle migrations (`npm run db:generate` after changing `src/db/schema.ts`); CHECK constraints keep impossible values (quantity 0 or 50, spice 9) out of the database even if application code has a bug.
 

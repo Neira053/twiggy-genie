@@ -48,7 +48,11 @@ function ToolCall({ part }: { part: ToolPart }) {
 export function ChatMessage({ message }: { message: UIMessage }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-    return <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-rose px-4 py-2.5 text-ink">{text}</div>;
+    return (
+      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-rose px-4 py-2.5 break-words whitespace-pre-wrap text-ink">
+        {text}
+      </div>
+    );
   }
 
   return (

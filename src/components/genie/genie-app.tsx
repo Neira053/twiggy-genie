@@ -15,7 +15,7 @@ import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
-import { isToolError } from "./tool-output";
+import { awaitingConfirmation, chatErrorText, MAX_MESSAGE_CHARS } from "./chat-state";
 
 const STARTERS = [
   { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper text-ink" },
@@ -31,19 +31,6 @@ function countCartToolResults(messages: UIMessage[]): number {
     .flatMap((m) => m.parts)
     .filter((p) => isToolUIPart(p) && p.state === "output-available" && CART_TOOLS.has(getToolOrDynamicToolName(p)))
     .length;
-}
-
-/** True when Genie's last reply contains a successful preview: offer one-tap answers. */
-function awaitingConfirmation(messages: UIMessage[]): boolean {
-  const last = messages.at(-1);
-  if (last?.role !== "assistant") return false;
-  return last.parts.some(
-    (p) =>
-      isToolUIPart(p) &&
-      getToolOrDynamicToolName(p) === "preview_order" &&
-      p.state === "output-available" &&
-      !isToolError(p.output),
-  );
 }
 
 const allergenNames = (profile: Profile) => profile.allergens.map((a) => a.replace("_", " "));
@@ -190,6 +177,18 @@ export function GenieApp({ profile }: { profile: Profile }) {
               messages.map((m) => <ChatMessage key={m.id} message={m} />)
             )}
             {status === "submitted" && <p className="pl-10 text-sm text-moss">Genie is thinking...</p>}
+            {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
+            {!busy && awaitingConfirmation(messages) && (
+              <div className="flex flex-wrap gap-2 pl-10">
+                <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
+                <Button
+                  className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
+                  onClick={() => send("No, I want to change something")}
+                >
+                  Change something
+                </Button>
+              </div>
+            )}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
@@ -197,20 +196,9 @@ export function GenieApp({ profile }: { profile: Profile }) {
         <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
           {error && (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-rose-soft px-3 py-2 text-sm text-rose-ink">
-              <span>Genie couldn&apos;t answer that. Your cart is unchanged.</span>
+              <span>{chatErrorText(error)}</span>
               <Button size="sm" variant="outline" onClick={() => regenerate()}>
                 Try again
-              </Button>
-            </div>
-          )}
-          {!busy && awaitingConfirmation(messages) && (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
-              <Button
-                className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
-                onClick={() => send("No, I want to change something")}
-              >
-                Change something
               </Button>
             </div>
           )}
@@ -224,6 +212,7 @@ export function GenieApp({ profile }: { profile: Profile }) {
               onKeyDown={onKeyDown}
               placeholder="Tell Genie what you'd like to eat"
               aria-label="Message Genie"
+              maxLength={MAX_MESSAGE_CHARS}
               className="max-h-40 min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
               rows={1}
             />

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowLeftIcon, CopyIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ const selectClass =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 function ProfileCard({ profile }: { profile: Profile }) {
+  const router = useRouter();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -36,12 +38,19 @@ function ProfileCard({ profile }: { profile: Profile }) {
       }),
     });
     const data = await res.json().catch(() => null);
+    const moved = res.ok && data?.city !== profile.city && data?.address_line !== form.get("address_line");
     setMessage(
       res.ok
-        ? { ok: true, text: "Saved. Genie will use this from your next message." }
+        ? {
+            ok: true,
+            text: moved
+              ? `Saved. Your delivery address is now ${data.address_line}; change it if you like.`
+              : "Saved. Genie will use this from your next message.",
+          }
         : { ok: false, text: data?.error?.details?.issues?.[0]?.message ?? data?.error?.message ?? "Couldn't save." },
     );
     setPending(false);
+    if (res.ok) router.refresh(); // the form re-renders with what the server saved
   }
 
   return (
@@ -51,7 +60,7 @@ function ProfileCard({ profile }: { profile: Profile }) {
         <CardDescription>Twiggy enforces your diet and allergens on every order, from any assistant.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="space-y-4" onSubmit={onSubmit}>
+        <form key={JSON.stringify(profile)} className="space-y-4" onSubmit={onSubmit}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>

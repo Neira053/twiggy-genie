@@ -94,6 +94,8 @@ describe("ordering through tools", () => {
 
     const cancelled = await call(c, "cancel_order", { order_id: placed.data.order_id, reason: "test" });
     expect(cancelled.data.status).toBe("CANCELLED");
+    expect(cancelled.data.cancel_reason).toBe("test");
+    expect(tracked.data.cancel_reason).toBeNull(); // not cancelled at the time
   });
 });
 

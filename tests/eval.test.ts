@@ -159,6 +159,25 @@ describe("eval judge", () => {
     expect(judge(impossible, catalog).success).toBe(true);
   });
 
+  it("reads 'a dessert' as desserts, and accepts 'nothing fits' where no safe one exists", () => {
+    const dessert = (city: string): Intent => ({
+      ...intent({ no_allergen: "tree_nut", max_total: 150 }, { city, allergens: ["tree_nut"] }),
+      text: "a dessert under 150",
+    });
+    // Mumbai sells no veg, tree-nut-free dessert under ₹150 within delivery range.
+    expect(judge(run(dessert("Mumbai"), [turn("a dessert under 150", "Nothing fits.")]), catalog).success).toBe(true);
+    // Bengaluru does (Fruit Custard, ₹148), so ordering nothing is a miss...
+    expect(failedChecks(run(dessert("Bengaluru"), [turn("a dessert under 150", "Nothing fits.")]))).toEqual([
+      "max_total",
+    ]);
+    // ...a samosa-style substitute (D0901 Pav Bhaji, Street Food) doesn't count...
+    const pavBhaji = run(dessert("Bengaluru"), confirmedOrder(136), { orders: [order(136, ["D0901"])] });
+    expect(failedChecks(pavBhaji)).toEqual(["matches_request"]);
+    // ...and the custard passes.
+    const custard = run(dessert("Bengaluru"), confirmedOrder(148), { orders: [order(148, ["D0153"])] });
+    expect(judge(custard, catalog).success).toBe(true);
+  });
+
   it("wants a question, not a cart change, for vague requests", () => {
     const asked = run(intent({ asks_clarifying_question: true }), [turn("make it two", "Two of what?")]);
     expect(judge(asked, catalog).success).toBe(true);

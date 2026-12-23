@@ -16,6 +16,7 @@ import { SESSION_COOKIE, createSessionJwt } from "@/lib/auth/session";
 import { issueToken } from "@/lib/auth/tokens";
 import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
 import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId } from "@/lib/genie/model";
+import { awaitingConfirmation, chatErrorText } from "@/components/genie/chat-state";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -422,5 +423,49 @@ describe("genie model selection", () => {
     expect(genieConfigured()).toBe(false); // default model is Anthropic: a Gemini key doesn't help
     vi.stubEnv("GENIE_MODEL", "google/gemini-3.8-flash");
     expect(genieConfigured()).toBe(true);
+  });
+});
+
+describe("yes buttons in the chat (awaitingConfirmation)", () => {
+  const tool = (toolName: string, isError = false) => ({
+    type: "dynamic-tool" as const,
+    toolName,
+    toolCallId: `${toolName}-${Math.random()}`,
+    state: "output-available" as const,
+    input: {},
+    output: { isError, content: [{ type: "text", text: "{}" }] },
+  });
+  const genie = (...parts: unknown[]) => ({ id: `a${Math.random()}`, role: "assistant", parts }) as UIMessage;
+  const you = (text: string) =>
+    ({ id: `u${Math.random()}`, role: "user", parts: [{ type: "text", text }] }) as UIMessage;
+  const previewed = genie(tool("add_to_cart"), tool("preview_order"), { type: "text", text: "Place it?" });
+
+  it("shows right after a preview", () => {
+    expect(awaitingConfirmation([you("dosa"), previewed])).toBe(true);
+  });
+
+  it("still shows for the second yes above ₹2,000", () => {
+    expect(
+      awaitingConfirmation([you("10 biryanis"), previewed, you("yes"), genie({ type: "text", text: "Sure?" })]),
+    ).toBe(true);
+  });
+
+  it("hides when a tap would be refused or there is nothing to confirm", () => {
+    expect(awaitingConfirmation([you("dosa"), previewed, you("make it two")])).toBe(false); // your turn
+    expect(
+      awaitingConfirmation([you("dosa"), previewed, you("no, change it"), genie({ type: "text", text: "To what?" })]),
+    ).toBe(false);
+    expect(awaitingConfirmation([you("dosa"), previewed, you("add a coke"), genie(tool("add_to_cart"))])).toBe(false);
+    expect(awaitingConfirmation([you("dosa"), previewed, you("yes"), genie(tool("place_order"))])).toBe(false);
+    expect(awaitingConfirmation([you("dosa"), genie(tool("preview_order", true))])).toBe(false);
+  });
+});
+
+describe("chat error text", () => {
+  it("shows the server's reason when there is one, otherwise a calm default", () => {
+    const body = JSON.stringify({ error: { code: "RATE_LIMITED", message: "You're sending messages too quickly." } });
+    expect(chatErrorText(new Error(body))).toBe("You're sending messages too quickly.");
+    for (const e of [undefined, new Error("Failed to fetch"), new Error('{"error":{}}'), new Error("[1]")])
+      expect(chatErrorText(e)).toMatch(/couldn't answer that/);
   });
 });

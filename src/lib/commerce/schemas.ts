@@ -256,6 +256,7 @@ export const OrderOutput = z.object({
     .describe("Real clock time of delivery (the simulator may run faster than real time)."),
   timeline: z.array(z.object({ status: z.string(), at: z.string(), reached: z.boolean() })),
   can_cancel: z.boolean(),
+  cancel_reason: z.string().nullable().describe("Why the order was cancelled, if it was and a reason was given."),
   simulation_speed: z.number(),
 });
 export type OrderOutput = z.infer<typeof OrderOutput>;

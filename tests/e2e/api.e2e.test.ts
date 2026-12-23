@@ -365,6 +365,8 @@ describe("F. Orders", () => {
 
     const cancelled = await api(`/api/orders/${order.order_id}/cancel`, { token, json: { reason: "changed my mind" } });
     expect(cancelled.body.status).toBe("CANCELLED");
+    expect(cancelled.body.cancel_reason).toBe("changed my mind");
+    expect((await api(`/api/orders/${order.order_id}`, { token })).body.cancel_reason).toBe("changed my mind");
     expect((await api(`/api/orders/${order.order_id}/cancel`, { token, method: "POST" })).status).toBe(409);
   });
 });

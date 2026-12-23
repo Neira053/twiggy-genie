@@ -179,11 +179,15 @@ export async function updateProfile(user: User, patch: z.infer<typeof ProfilePat
   if (patch.diet !== undefined) next.diet = patch.diet as Diet;
   if (patch.allergens !== undefined) next.allergens = allergensOrThrow(patch.allergens);
   if (patch.default_budget !== undefined) next.defaultBudget = patch.default_budget;
-  if (patch.city !== undefined && patch.city !== user.city) {
+  const movingCity = patch.city !== undefined && patch.city !== user.city;
+  if (movingCity) {
     // Moving city resets the address to that city's default unless a new one is given.
-    Object.assign(next, { city: patch.city, ...defaultAddress(patch.city) });
+    Object.assign(next, { city: patch.city, ...defaultAddress(patch.city!) });
   }
-  if (patch.address_line !== undefined) next.addressLine = patch.address_line.trim();
+  // Forms send the old address back unchanged; that is not "a new one", and must not
+  // keep a Bengaluru street on a profile that just moved to Mumbai.
+  const addressLine = patch.address_line?.trim();
+  if (addressLine !== undefined && !(movingCity && addressLine === user.addressLine)) next.addressLine = addressLine;
   if (patch.lat !== undefined && patch.lng !== undefined) Object.assign(next, { lat: patch.lat, lng: patch.lng });
   if (!Object.keys(next).length) return user;
   const [updated] = await db.update(users).set(next).where(eq(users.id, user.id)).returning();
