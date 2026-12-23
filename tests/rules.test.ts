@@ -203,7 +203,7 @@ describe("dish photos", () => {
   });
 
   it("builds a thumbnail, a source page and a credit line", () => {
-    const p = dishPhoto("Butter Chicken (Large)")!;
+    const p = dishPhoto("Butter Chicken (Large)", 120)!;
     expect(p.dish).toBe("Butter Chicken");
     expect(p.src).toBe(
       "https://upload.wikimedia.org/wikipedia/commons/thumb/4/41/Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg/120px-Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg",
@@ -212,6 +212,7 @@ describe("dish photos", () => {
       "https://commons.wikimedia.org/wiki/File:Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg",
     );
     expect(p.credit).toBe("Photo: Yuvraj Singh 97, CC BY-SA 4.0, via Wikimedia Commons");
+    expect(dishPhoto("Butter Chicken")!.src).toContain("/250px-Butter_Chicken");
     expect(dishPhoto("Something new")).toBeUndefined();
   });
 });

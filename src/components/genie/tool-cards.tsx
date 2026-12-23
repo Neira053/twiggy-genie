@@ -5,7 +5,8 @@
  * the preview as a ticket, a refusal as a clear "not for you". The raw call is
  * still one click away in the trace under each card.
  */
-import { ClockIcon, FlameIcon, StarIcon } from "lucide-react";
+import { ClockIcon, StarIcon } from "lucide-react";
+import { useState } from "react";
 import type {
   CartOutput,
   GetMenuOutput,
@@ -14,46 +15,23 @@ import type {
   SearchRestaurantsOutput,
 } from "@/lib/commerce/schemas";
 import { cn } from "@/lib/utils";
-import { DietMark } from "./diet-mark";
-import { DishThumb } from "./dish-thumb";
+import { DishCard } from "./dish-card";
 import { plural, rupees } from "./format";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
 
 // ---------- Small building blocks ----------
 
-function Spice({ level }: { level: number }) {
-  if (level === 0) return null;
+/** The rest of a long list, one tap away, so a reply never turns into a wall of dishes. */
+function ShowMore({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <span className="inline-flex text-rose-ink" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
-      {Array.from({ length: level }, (_, i) => (
-        <FlameIcon key={i} className="size-3" aria-hidden />
-      ))}
-    </span>
-  );
-}
-
-type DishRowProps = {
-  name: string;
-  vegType: "veg" | "egg" | "nonveg";
-  price: number;
-  spice?: number;
-  eta?: number;
-  muted?: boolean;
-};
-
-function DishRow({ name, vegType, price, spice, eta, muted }: DishRowProps) {
-  return (
-    <li className={cn("flex items-center gap-3 py-1.5", muted && "opacity-50")}>
-      <DishThumb name={name} />
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <DietMark type={vegType} />
-        <span className="truncate">{name}</span>
-      </span>
-      {spice !== undefined && <Spice level={spice} />}
-      {eta !== undefined && <span className="text-xs text-pencil tabular-nums">{eta} min</span>}
-      <span className="w-14 text-right tabular-nums">{rupees(price)}</span>
-    </li>
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-lg py-2.5 text-sm font-semibold text-sage-ink hover:bg-sage-soft focus-visible:ring-2 focus-visible:ring-sage-ink focus-visible:outline-none"
+    >
+      {label}
+    </button>
   );
 }
 
@@ -63,7 +41,11 @@ const Panel = ({ className, children }: { className?: string; children: React.Re
 
 // ---------- Per-tool cards ----------
 
+const SEARCH_PREVIEW_PLACES = 2;
+const SEARCH_MAX_PLACES = 4;
+
 function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
+  const [showAll, setShowAll] = useState(false);
   if (data.results.length === 0) {
     return (
       <Panel className="text-pencil">
@@ -75,10 +57,13 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
       </Panel>
     );
   }
+  const places = data.results.slice(0, SEARCH_MAX_PLACES);
+  const shown = showAll ? places : places.slice(0, SEARCH_PREVIEW_PLACES);
+  const hidden = places.length - shown.length;
   return (
     <Panel className="divide-y divide-line py-1">
-      {data.results.slice(0, 4).map((r) => (
-        <section key={r.restaurant_id} className="py-2">
+      {shown.map((r) => (
+        <section key={r.restaurant_id} className="pt-3">
           <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <h3 className="font-display text-[15px] font-semibold">{r.name}</h3>
             <span className="text-xs text-pencil">
@@ -93,20 +78,26 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
               </span>
             </span>
           </header>
-          <ul>
+          <ul className="divide-y divide-dashed divide-line">
             {r.top_matches.map((d) => (
-              <DishRow
+              <DishCard
                 key={d.dish_id}
-                name={d.name}
-                vegType={d.veg_type}
-                price={d.price}
-                spice={d.spice_level}
-                eta={d.eta_minutes}
+                restaurant={r.name}
+                canOrder={r.is_open}
+                dish={{
+                  name: d.name,
+                  vegType: d.veg_type,
+                  price: d.price,
+                  rating: d.rating,
+                  spice: d.spice_level,
+                  eta: d.eta_minutes,
+                }}
               />
             ))}
           </ul>
         </section>
       ))}
+      {hidden > 0 && <ShowMore label={`Show ${plural(hidden, "more place")}`} onClick={() => setShowAll(true)} />}
       {data.blocked_for_safety.dish_count > 0 && (
         <p className="py-2 text-xs text-pencil">
           {plural(data.blocked_for_safety.dish_count, "matching dish")} hidden: not safe for your diet or allergies.
@@ -116,26 +107,42 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
   );
 }
 
-const MENU_PREVIEW_ROWS = 6;
+const MENU_PREVIEW_DISHES = 4;
 
 function MenuCard({ data }: { data: GetMenuOutput }) {
+  const [showAll, setShowAll] = useState(false);
   const allowed = data.dishes.filter((d) => d.allowed_for_user);
+  const shown = showAll ? allowed : allowed.slice(0, MENU_PREVIEW_DISHES);
   return (
     <Panel>
-      <header className="flex items-baseline justify-between gap-2">
+      <header className="flex items-baseline justify-between gap-2 pt-1">
         <h3 className="font-display text-[15px] font-semibold">{data.name}</h3>
         <span className="text-xs text-pencil">
           {allowed.length} of {data.dishes.length} dishes suit you
         </span>
       </header>
       {!data.can_order && <p className="mt-1 text-xs text-rose-ink">{data.cannot_order_reason}</p>}
-      <ul>
-        {allowed.slice(0, MENU_PREVIEW_ROWS).map((d) => (
-          <DishRow key={d.dish_id} name={d.name} vegType={d.veg_type} price={d.price} spice={d.spice_level} />
+      <ul className="divide-y divide-dashed divide-line">
+        {shown.map((d) => (
+          <DishCard
+            key={d.dish_id}
+            restaurant={data.name}
+            canOrder={data.can_order}
+            dish={{
+              name: d.name,
+              vegType: d.veg_type,
+              price: d.price,
+              rating: d.rating,
+              spice: d.spice_level,
+              eta: d.eta_minutes,
+              jainFriendly: d.jain_friendly,
+              allergens: d.allergens,
+            }}
+          />
         ))}
       </ul>
-      {allowed.length > MENU_PREVIEW_ROWS && (
-        <p className="text-xs text-pencil">and {allowed.length - MENU_PREVIEW_ROWS} more</p>
+      {allowed.length > shown.length && (
+        <ShowMore label={`Show all ${allowed.length} dishes`} onClick={() => setShowAll(true)} />
       )}
     </Panel>
   );

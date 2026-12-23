@@ -101,7 +101,8 @@ export type DishPhoto = {
   credit: string;
 };
 
-const THUMB_WIDTH = 120; // a Wikimedia standard size; sharp at 2x for the 44px tile
+/** Wikimedia standard thumbnail widths: 250 for dish cards, 120 for small lists. */
+export type PhotoWidth = 120 | 250;
 const COMMONS = "https://upload.wikimedia.org/wikipedia/commons/thumb";
 
 /** "Masala Dosa (Large)" and "Idli Sambar (Combo)" are sizes of one dish. */
@@ -109,13 +110,13 @@ export function baseDishName(name: string): string {
   return name.replace(/(\s*\((?:regular|large|combo|special)\))+$/i, "").trim();
 }
 
-function toPhoto(dish: string, [path, author, license]: Entry): DishPhoto {
+function toPhoto(dish: string, [path, author, license]: Entry, width: PhotoWidth): DishPhoto {
   const slash = path.lastIndexOf("/");
   const dirs = path.slice(0, slash);
   const file = encodeURIComponent(path.slice(slash + 1));
   return {
     dish,
-    src: `${COMMONS}/${dirs}/${file}/${THUMB_WIDTH}px-${file}`,
+    src: `${COMMONS}/${dirs}/${file}/${width}px-${file}`,
     page: `https://commons.wikimedia.org/wiki/File:${file}`,
     author,
     license,
@@ -124,13 +125,13 @@ function toPhoto(dish: string, [path, author, license]: Entry): DishPhoto {
   };
 }
 
-export function dishPhoto(name: string): DishPhoto | undefined {
+export function dishPhoto(name: string, width: PhotoWidth = 250): DishPhoto | undefined {
   const dish = baseDishName(name);
   const entry = DISH_PHOTOS[dish];
-  return entry && toPhoto(dish, entry);
+  return entry && toPhoto(dish, entry, width);
 }
 
 /** One row per photo, for the credits page. */
-export function allDishPhotos(): DishPhoto[] {
-  return Object.entries(DISH_PHOTOS).map(([dish, entry]) => toPhoto(dish, entry));
+export function allDishPhotos(width: PhotoWidth = 120): DishPhoto[] {
+  return Object.entries(DISH_PHOTOS).map(([dish, entry]) => toPhoto(dish, entry, width));
 }

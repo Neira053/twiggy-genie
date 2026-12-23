@@ -1,0 +1,87 @@
+"use client";
+
+import { FlameIcon, PlusIcon, StarIcon } from "lucide-react";
+import { useChatActions } from "./chat-actions";
+import { DietMark } from "./diet-mark";
+import { DishThumb } from "./dish-thumb";
+import { rupees } from "./format";
+
+export type DishCardData = {
+  name: string;
+  vegType: "veg" | "egg" | "nonveg";
+  price: number;
+  rating: number;
+  spice: number;
+  eta?: number;
+  jainFriendly?: boolean;
+  allergens?: string[];
+};
+
+function Spice({ level }: { level: number }) {
+  if (level === 0) return null;
+  return (
+    <span className="inline-flex text-rose-ink" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
+      {Array.from({ length: level }, (_, i) => (
+        <FlameIcon key={i} className="size-3" aria-hidden />
+      ))}
+    </span>
+  );
+}
+
+/** "Jain-friendly, contains dairy and gluten": what a careful eater checks. */
+function dietNote({ jainFriendly, allergens }: DishCardData): string {
+  const parts: string[] = [];
+  if (jainFriendly) parts.push("Jain-friendly");
+  if (allergens?.length) parts.push(`contains ${allergens.join(", ").replace(/, ([^,]*)$/, " and $1")}`);
+  const note = parts.join(", ");
+  return note && note[0].toUpperCase() + note.slice(1);
+}
+
+/**
+ * One dish the way food apps show it: what it is on the left, a big photo on the
+ * right, and Add sitting on the photo. Add asks Genie in the chat, so the same
+ * diet and allergen rules apply as when you type it.
+ */
+export function DishCard({
+  dish,
+  restaurant,
+  canOrder,
+}: {
+  dish: DishCardData;
+  restaurant: string;
+  canOrder: boolean;
+}) {
+  const chat = useChatActions();
+  const note = dietNote(dish);
+  return (
+    <li className="flex gap-4 py-4">
+      <div className="min-w-0 flex-1 space-y-1">
+        <DietMark type={dish.vegType} />
+        <h4 className="font-display text-base leading-snug font-semibold">{dish.name}</h4>
+        <p className="font-medium tabular-nums">{rupees(dish.price)}</p>
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-pencil">
+          <span className="inline-flex items-center gap-0.5 font-medium text-sage-ink">
+            <StarIcon className="size-3 fill-current" aria-hidden /> {dish.rating.toFixed(1)}
+          </span>
+          <Spice level={dish.spice} />
+          {dish.eta !== undefined && <span className="tabular-nums">{dish.eta} min</span>}
+        </p>
+        {note && <p className="text-xs text-pencil">{note}</p>}
+      </div>
+      <div className="relative shrink-0 self-start pb-3.5">
+        <DishThumb name={dish.name} className="h-24 w-28 rounded-xl sm:h-28 sm:w-32" />
+        {chat && canOrder && (
+          <button
+            type="button"
+            disabled={chat.busy}
+            onClick={() => chat.send(`Add 1 × ${dish.name} from ${restaurant}`)}
+            aria-label={`Add ${dish.name} to cart`}
+            className="absolute inset-x-2.5 bottom-0 inline-flex items-center justify-center gap-1 rounded-lg bg-paper py-1.5 text-sm font-bold text-sage-ink shadow-sm ring-1 ring-line transition-colors hover:bg-sage-soft focus-visible:ring-2 focus-visible:ring-sage-ink focus-visible:outline-none disabled:opacity-60"
+          >
+            <PlusIcon className="size-3.5" aria-hidden /> Add
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

@@ -4,13 +4,15 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, getToolOrDynamicToolName, isToolUIPart, type UIMessage } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import type { StickToBottomContext } from "use-stick-to-bottom";
 import { ArrowUpIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Profile } from "@/lib/commerce/users";
 import { cn } from "@/lib/utils";
+import { ChatActionsProvider } from "./chat-actions";
 import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
@@ -148,12 +150,19 @@ export function GenieApp({ profile }: { profile: Profile }) {
   const busy = status === "submitted" || status === "streaming";
   const ticketRefreshKey = useMemo(() => countCartToolResults(messages), [messages]);
 
+  const conversation = useRef<StickToBottomContext>(null);
+
   function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     void sendMessage({ text: trimmed });
     setInput("");
+    // You may have scrolled up to a dish card; your message and the reply land at the bottom.
+    void conversation.current?.scrollToBottom();
   }
+
+  // GenieApp re-renders on every streamed token anyway, so a fresh object costs nothing.
+  const chatActions = { send, busy };
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -172,29 +181,31 @@ export function GenieApp({ profile }: { profile: Profile }) {
       <OrderPanel profile={profile} refreshKey={ticketRefreshKey} />
 
       <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat with Genie">
-        <Conversation>
-          <ConversationContent className="mx-auto w-full max-w-2xl gap-6 px-4 py-8 sm:px-8">
-            {messages.length === 0 ? (
-              <Welcome profile={profile} onPick={send} />
-            ) : (
-              messages.map((m) => <ChatMessage key={m.id} message={m} />)
-            )}
-            {status === "submitted" && <p className="pl-10 text-sm text-moss">Genie is thinking...</p>}
-            {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
-            {!busy && awaitingConfirmation(messages) && (
-              <div className="flex flex-wrap gap-2 pl-10">
-                <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
-                <Button
-                  className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
-                  onClick={() => send("No, I want to change something")}
-                >
-                  Change something
-                </Button>
-              </div>
-            )}
-          </ConversationContent>
-          <ConversationScrollButton />
-        </Conversation>
+        <ChatActionsProvider value={chatActions}>
+          <Conversation contextRef={conversation}>
+            <ConversationContent className="mx-auto w-full max-w-2xl gap-6 px-4 py-8 sm:px-8">
+              {messages.length === 0 ? (
+                <Welcome profile={profile} onPick={send} />
+              ) : (
+                messages.map((m) => <ChatMessage key={m.id} message={m} />)
+              )}
+              {status === "submitted" && <p className="pl-10 text-sm text-moss">Genie is thinking...</p>}
+              {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
+              {!busy && awaitingConfirmation(messages) && (
+                <div className="flex flex-wrap gap-2 pl-10">
+                  <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
+                  <Button
+                    className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
+                    onClick={() => send("No, I want to change something")}
+                  >
+                    Change something
+                  </Button>
+                </div>
+              )}
+            </ConversationContent>
+            <ConversationScrollButton />
+          </Conversation>
+        </ChatActionsProvider>
 
         <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
           {error && (
