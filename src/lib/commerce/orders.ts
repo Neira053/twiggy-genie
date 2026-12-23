@@ -12,6 +12,8 @@
  *   - matches the cart exactly as previewed (cart.version is bound to the id),
  *   - matches the user's diet, allergens and address as previewed (profile fingerprint).
  * If the total is above ₹2,000, place_order also needs confirm_high_value=true.
+ * If the total is over a budget the user set, it also needs confirm_over_budget=true.
+ * Both are checked against the user as they are now, so they can't be dodged.
  * The user saw exactly what was previewed, and only that can be ordered.
  */
 import { randomBytes } from "node:crypto";
@@ -131,9 +133,20 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
   });
 
   const { snapshot } = confirmation;
-  const nextStep = confirmation.requiresHighValueAck
-    ? `Show this summary to the user. The total ₹${snapshot.total} is above ₹${HIGH_VALUE_THRESHOLD}, so ask them to explicitly confirm this amount. Only after they clearly say yes, call place_order with confirmation_id and confirm_high_value=true.`
-    : "Show this summary to the user and ask them to confirm. Only after they clearly say yes, call place_order with this confirmation_id.";
+  const overBudget = isOverBudget(user, snapshot.total);
+  const steps = ["Show this summary to the user and ask them to confirm."];
+  if (overBudget) {
+    steps.push(
+      `Tell them the total ₹${snapshot.total} is over their ₹${user.defaultBudget} budget; they must agree to pay it (then pass confirm_over_budget=true).`,
+    );
+  }
+  if (confirmation.requiresHighValueAck) {
+    steps.push(
+      `The total is above ₹${HIGH_VALUE_THRESHOLD}: after their first yes, ask them to explicitly confirm the amount again (then pass confirm_high_value=true).`,
+    );
+  }
+  steps.push("Only after they clearly say yes, call place_order with this confirmation_id.");
+  const nextStep = steps.join(" ");
 
   return {
     confirmation_id: confirmation.id,
@@ -153,6 +166,7 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
     eta_minutes: snapshot.etaMinutes,
     delivery_address: snapshot.deliveryAddress,
     over_default_budget: snapshot.total > user.defaultBudget,
+    requires_budget_confirmation: overBudget,
     requires_high_value_confirmation: confirmation.requiresHighValueAck,
     next_step: nextStep,
   };
@@ -160,12 +174,17 @@ export async function previewOrder(user: User): Promise<PreviewOrderOutput> {
 
 // ---------- place_order ----------
 
+/** Over a budget the user stated themselves (a never-set default budget is only a hint). */
+export function isOverBudget(user: User, total: number): boolean {
+  return user.budgetSet && total > user.defaultBudget;
+}
+
 /** Loads and locks the confirmation, throwing unless it can be used for an order right now. */
 async function claimConfirmation(
   tx: Tx,
   user: User,
   id: string,
-  confirmHighValue: boolean,
+  acks: { highValue: boolean; overBudget: boolean },
 ): Promise<OrderConfirmation> {
   // The row lock makes simultaneous place_order calls with one id queue up;
   // the second one then sees used_at set.
@@ -207,13 +226,24 @@ async function claimConfirmation(
       "Call preview_order again and re-confirm with the user.",
     );
   }
-  if (cnf.requiresHighValueAck && !confirmHighValue) {
-    // Not consumed: after the user re-confirms, the same id works with confirm_high_value=true.
+  // Neither refusal below consumes the id: after the user agrees, the same id works.
+  const overBudget = isOverBudget(user, cnf.total);
+  const alsoBudget =
+    overBudget && !acks.overBudget ? " It is also over the user's budget: pass confirm_over_budget=true too." : "";
+  if (cnf.requiresHighValueAck && !acks.highValue) {
     throw new CommerceError(
       "HIGH_VALUE_CONFIRMATION_REQUIRED",
       `The total ₹${cnf.total} is above ₹${HIGH_VALUE_THRESHOLD}.`,
-      "Ask the user to explicitly confirm this amount, then call place_order again with confirm_high_value=true.",
+      `Ask the user to explicitly confirm this amount, then call place_order again with confirm_high_value=true.${alsoBudget}`,
       { total: cnf.total },
+    );
+  }
+  if (overBudget && !acks.overBudget) {
+    throw new CommerceError(
+      "OVER_BUDGET_CONFIRMATION_REQUIRED",
+      `The total ₹${cnf.total} is over the user's ₹${user.defaultBudget} budget.`,
+      "Tell the user it is over their budget. Only if they agree to pay it, call place_order again with confirm_over_budget=true.",
+      { total: cnf.total, budget: user.defaultBudget },
     );
   }
   return cnf;
@@ -230,7 +260,10 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
   }
 
   const orderId = await db.transaction(async (tx) => {
-    const cnf = await claimConfirmation(tx, user, confirmationId, input.confirm_high_value === true);
+    const cnf = await claimConfirmation(tx, user, confirmationId, {
+      highValue: input.confirm_high_value === true,
+      overBudget: input.confirm_over_budget === true,
+    });
 
     const cart = await lockCart(tx, user.id);
     if (cart.version !== cnf.cartVersion) {

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "budget_set" boolean DEFAULT false NOT NULL;

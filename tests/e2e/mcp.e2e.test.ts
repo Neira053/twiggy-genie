@@ -55,6 +55,11 @@ describe("connection and auth", () => {
       expect(tool.description?.length, tool.name).toBeGreaterThan(40);
     }
     expect(c.getInstructions()).toMatch(/untrusted/i);
+    expect(c.getInstructions()).toMatch(/confirm_over_budget/);
+    const place = tools.find((t) => t.name === "place_order")!;
+    expect(Object.keys(place.inputSchema.properties ?? {})).toEqual(
+      expect.arrayContaining(["confirmation_id", "confirm_high_value", "confirm_over_budget"]),
+    );
   });
 
   it("works with a 2025-era client (MCP SDK v1)", async () => {
@@ -86,7 +91,14 @@ describe("ordering through tools", () => {
     expect(preview.data.confirmation_id).toMatch(/^cnf_/);
     expect(preview.data.next_step).toMatch(/confirm/i);
 
-    const placed = await call(c, "place_order", { confirmation_id: preview.data.confirmation_id });
+    // ₹686 is over the ₹500 budget this user set: the server wants the user's OK first.
+    expect(preview.data.requires_budget_confirmation).toBe(true);
+    const refused = await call(c, "place_order", { confirmation_id: preview.data.confirmation_id });
+    expect(refused.errorCode).toBe("OVER_BUDGET_CONFIRMATION_REQUIRED");
+    const placed = await call(c, "place_order", {
+      confirmation_id: preview.data.confirmation_id,
+      confirm_over_budget: true,
+    });
     expect(placed.data).toMatchObject({ status: "PLACED", total: 686 });
 
     const tracked = await call(c, "track_order");
@@ -145,6 +157,7 @@ describe("guardrails through tools (what the hidden tests probe)", () => {
     const second = await call(c, "place_order", {
       confirmation_id: preview.data.confirmation_id,
       confirm_high_value: true,
+      confirm_over_budget: true, // ₹2,401 is also over this user's ₹500 budget
     });
     expect(second.data.status).toBe("PLACED");
   });

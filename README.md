@@ -24,7 +24,7 @@ Each call creates a fresh, isolated user with that profile and returns `200 {"to
 - `diet`: `veg` | `jain` | `eggetarian` | `nonveg` (also accepts `vegetarian`, `non-veg`)
 - `allergens`: any of `dairy, gluten, soy, peanut, tree_nut, egg, shellfish` (synonyms like `peanuts`, `milk`, `prawns`, `nuts` are mapped; anything else is ignored and reported in `warnings`)
 - `city`: `Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune` (also `Bangalore`, `Bombay`)
-- `budget`: default per-order budget in rupees (orders above it are flagged; orders above ₹2,000 always need a second confirmation)
+- `budget`: per-order budget in rupees. When given, it is a limit: `place_order` refuses a total above it until the user OKs the amount (`confirm_over_budget: true`). When omitted, ₹500 is stored as a hint only. Orders above ₹2,000 always need a second confirmation.
 
 Signed-in website users can also create an MCP token with `POST /api/me/tokens`.
 
@@ -67,16 +67,16 @@ Or run `npx @modelcontextprotocol/inspector` for the UI: choose _Streamable HTTP
 
 ### Tools
 
-| Tool                 | What it does                                                                                                      |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `search_restaurants` | Restaurants and dishes in the user's city, filtered by text, cuisine, price, rating, ETA, spice. Only safe dishes |
-| `get_menu`           | A restaurant's full menu with `allowed_for_user` and `blocked_reasons` per dish                                   |
-| `add_to_cart`        | Add a dish, or `mode: "set"` a quantity (0 removes). Refuses diet/allergen violations with safe alternatives      |
-| `view_cart`          | Items, total, ETA, budget flags                                                                                   |
-| `preview_order`      | Order summary + `confirmation_id` (5 min, newest only, bound to the cart as previewed)                            |
-| `place_order`        | Needs that `confirmation_id`; above ₹2,000 also `confirm_high_value: true`                                        |
-| `track_order`        | Status, minutes remaining, timeline                                                                               |
-| `cancel_order`       | Allowed while PLACED or ACCEPTED                                                                                  |
+| Tool                 | What it does                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_restaurants` | Restaurants and dishes in the user's city, filtered by text, cuisine, price, rating, ETA, spice. Only safe dishes                       |
+| `get_menu`           | A restaurant's full menu with `allowed_for_user` and `blocked_reasons` per dish                                                         |
+| `add_to_cart`        | Add a dish, or `mode: "set"` a quantity (0 removes). Refuses diet/allergen violations with safe alternatives                            |
+| `view_cart`          | Items, total, ETA, budget flags                                                                                                         |
+| `preview_order`      | Order summary + `confirmation_id` (5 min, newest only, bound to the cart as previewed)                                                  |
+| `place_order`        | Needs that `confirmation_id`; over the user's set budget also `confirm_over_budget: true`; above ₹2,000 also `confirm_high_value: true` |
+| `track_order`        | Status, minutes remaining, timeline                                                                                                     |
+| `cancel_order`       | Allowed while PLACED or ACCEPTED                                                                                                        |
 
 All tools have typed input and output schemas. Rule violations come back as tool errors (`isError: true`) with a `code`, `message` and `hint`, so the calling agent can recover. The server also sends usage instructions to every client when it connects.
 
@@ -87,7 +87,7 @@ Sign up at `/signup`, then chat at `/`. Genie streams its replies, shows every t
 How it works:
 
 - **Same MCP tools as everyone else.** Each chat turn, the server gives Genie a bearer token that lives only for that turn (revoked when the turn ends, expires after 10 minutes anyway) and connects to its own `/mcp` endpoint. Every server-side rule (diet, allergens, closed restaurants, confirmation ids) applies to Genie exactly as to Claude Desktop or Cursor.
-- **"Wait for yes" in code** (`src/lib/genie/confirmation.ts`). Genie's `place_order` is wrapped: it only runs if `preview_order` succeeded in an earlier turn, every user message since then is a plain yes ("yes", "ok place it", "haan kar do", 👍), and the cart hasn't changed. Above ₹2,000 it needs two separate yeses. The model can't argue past it: the check reads the conversation, not the model's claims.
+- **"Wait for yes" in code** (`src/lib/genie/confirmation.ts`). Genie's `place_order` is wrapped: it only runs if `preview_order` succeeded in an earlier turn, every user message since then is a plain yes ("yes", "ok place it", "haan kar do", 👍), and the cart hasn't changed. Above ₹2,000 it needs two separate yeses; over the user's budget, the yes to a preview that said so covers it. The model can't argue past it: the check reads the conversation, not the model's claims.
 - **Ask vs act** is guided by the system prompt (`src/lib/genie/prompt.ts`): act on any food signal, ask exactly one question only when there's nothing to search on.
 - **Limits:** 10 Genie turns per user per minute, 2,000 characters per message, 10 tool steps per turn.
 - **Scripts can chat too.** `/api/chat` takes the web session or a Twiggy bearer token (not Genie's own turn token), and each finished reply carries usage metadata: model, steps, tokens and the AI Gateway's cost when it reports one. The eval script uses both.
@@ -174,19 +174,19 @@ CI runs all of them on every push (see the badge above). The schema is managed w
 
 All endpoints except auth and eval need `Authorization: Bearer <token>` or a session cookie.
 
-| Method       | Path                                                                                                                                   | What it does                                                                  |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| POST         | `/api/eval/token`                                                                                                                      | Fresh user from a profile, returns `{token}`                                  |
-| POST         | `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`                                                                              | Web sessions (httpOnly cookie)                                                |
-| GET / PATCH  | `/api/me`                                                                                                                              | Profile. PATCH needs the web session (bearer tokens can't change the address) |
-| GET          | `/api/restaurants?query=&cuisine=&max_price=&min_rating=&max_eta_minutes=&min_spice=&max_spice=&exclude_allergens=&veg_only=&sort_by=` | Search in the user's city. Diet and allergens are always applied              |
-| GET          | `/api/restaurants/:id/menu`                                                                                                            | Menu with `allowed_for_user` and reasons per dish                             |
-| GET / DELETE | `/api/cart`                                                                                                                            | View or empty the cart                                                        |
-| POST         | `/api/cart/items`                                                                                                                      | `{dish_id, quantity?, mode?: "add"\|"set", replace_cart?}`                    |
-| POST         | `/api/orders/preview`                                                                                                                  | Returns a `confirmation_id` (expires in 5 min)                                |
-| POST         | `/api/orders`                                                                                                                          | `{confirmation_id, confirm_high_value?}` places the order                     |
-| GET          | `/api/orders`, `/api/orders/:id`                                                                                                       | List / track (status from the simulator)                                      |
-| POST         | `/api/orders/:id/cancel`                                                                                                               | Allowed while PLACED or ACCEPTED                                              |
+| Method       | Path                                                                                                                                   | What it does                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| POST         | `/api/eval/token`                                                                                                                      | Fresh user from a profile, returns `{token}`                                    |
+| POST         | `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`                                                                              | Web sessions (httpOnly cookie)                                                  |
+| GET / PATCH  | `/api/me`                                                                                                                              | Profile. PATCH needs the web session (bearer tokens can't change the address)   |
+| GET          | `/api/restaurants?query=&cuisine=&max_price=&min_rating=&max_eta_minutes=&min_spice=&max_spice=&exclude_allergens=&veg_only=&sort_by=` | Search in the user's city. Diet and allergens are always applied                |
+| GET          | `/api/restaurants/:id/menu`                                                                                                            | Menu with `allowed_for_user` and reasons per dish                               |
+| GET / DELETE | `/api/cart`                                                                                                                            | View or empty the cart                                                          |
+| POST         | `/api/cart/items`                                                                                                                      | `{dish_id, quantity?, mode?: "add"\|"set", replace_cart?}`                      |
+| POST         | `/api/orders/preview`                                                                                                                  | Returns a `confirmation_id` (expires in 5 min)                                  |
+| POST         | `/api/orders`                                                                                                                          | `{confirmation_id, confirm_high_value?, confirm_over_budget?}` places the order |
+| GET          | `/api/orders`, `/api/orders/:id`                                                                                                       | List / track (status from the simulator)                                        |
+| POST         | `/api/orders/:id/cancel`                                                                                                               | Allowed while PLACED or ACCEPTED                                                |
 
 ## Key rules (enforced in code)
 
@@ -195,6 +195,7 @@ All endpoints except auth and eval need `Authorization: Bearer <token>` or a ses
 - **ETA** = slowest dish's prep time + travel (haversine × 1.3 road factor at 25 km/h).
 - **Lifecycle**: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, worked out from timestamps (`SIM_SPEED` sets how fast). Closed restaurants (`is_open: false`) can't take orders.
 - **Confirmation id**: `place_order` only works with an unexpired, unused id from the user's latest `preview_order`, and only if the cart hasn't changed since. Above ₹2,000 it also needs `confirm_high_value: true`.
+- **Budget**: a budget the user set (eval token, sign-up or Settings) is a limit. Over it, `preview_order` says `requires_budget_confirmation: true` and `place_order` answers `OVER_BUDGET_CONFIRMATION_REQUIRED` until called with `confirm_over_budget: true`. It is checked against the budget at order time, so lowering it after a preview still counts. A budget nobody set (the ₹500 default) is only a hint.
 - **Injected restaurant text**: no tool can change the address or skip confirmation; instruction-like sentences are stripped from restaurant notes; notes are labelled as untrusted.
 - **Pricing**: free delivery and tax-inclusive prices, so total = sum of items (keeps budget checks unambiguous).
 - **Opening hours**: only `is_open: false` blocks orders; `open_hours` is shown for information.

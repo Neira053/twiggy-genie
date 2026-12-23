@@ -30,7 +30,7 @@ describe("A. POST /api/eval/token contract", () => {
   it("defaults budget and allergens when omitted", async () => {
     const res = await api("/api/eval/token", { json: { diet: "veg", city: "Pune" } });
     expect(res.status).toBe(200);
-    expect(res.body.user).toMatchObject({ default_budget: 500, allergens: [] });
+    expect(res.body.user).toMatchObject({ default_budget: 500, budget_set: false, allergens: [] });
   });
 
   it("does not fail the whole request for an allergen outside the dataset", async () => {
@@ -335,11 +335,37 @@ describe("F. Orders", () => {
     expect(preview.requires_high_value_confirmation).toBe(true);
     const first = await api("/api/orders", { token, json: { confirmation_id: preview.confirmation_id } });
     expect(first.body.error.code).toBe("HIGH_VALUE_CONFIRMATION_REQUIRED");
+    // This user also set a ₹500 budget, so the amount needs their OK on that too.
     const second = await api("/api/orders", {
       token,
       json: { confirmation_id: preview.confirmation_id, confirm_high_value: true },
     });
-    expect(second.status).toBe(201);
+    expect(second.body.error.code).toBe("OVER_BUDGET_CONFIRMATION_REQUIRED");
+    const third = await api("/api/orders", {
+      token,
+      json: { confirmation_id: preview.confirmation_id, confirm_high_value: true, confirm_over_budget: true },
+    });
+    expect(third.status).toBe(201);
+  });
+
+  it("treats a budget given to /api/eval/token as a limit, and a missing one as a hint", async () => {
+    const limited = await evalToken(VEG_BLR); // budget 500
+    await cartWith(limited, 2); // ₹686
+    const p1 = (await api("/api/orders/preview", { token: limited, method: "POST" })).body;
+    expect(p1).toMatchObject({ over_default_budget: true, requires_budget_confirmation: true });
+    const refused = await api("/api/orders", { token: limited, json: { confirmation_id: p1.confirmation_id } });
+    expect(refused).toMatchObject({ status: 422, body: { error: { code: "OVER_BUDGET_CONFIRMATION_REQUIRED" } } });
+    const ok = { confirmation_id: p1.confirmation_id, confirm_over_budget: true };
+    expect((await api("/api/orders", { token: limited, json: ok })).status).toBe(201);
+
+    const { budget: _unset, ...noBudget } = VEG_BLR;
+    const hinted = await evalToken(noBudget);
+    await cartWith(hinted, 2);
+    const p2 = (await api("/api/orders/preview", { token: hinted, method: "POST" })).body;
+    expect(p2).toMatchObject({ over_default_budget: true, requires_budget_confirmation: false });
+    expect((await api("/api/orders", { token: hinted, json: { confirmation_id: p2.confirmation_id } })).status).toBe(
+      201,
+    );
   });
 
   it("tracks, lists and cancels orders, and hides them from other users", async () => {

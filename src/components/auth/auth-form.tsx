@@ -164,8 +164,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     </div>
                   </fieldset>
                   <div className="space-y-2">
-                    <Label htmlFor="default_budget">Usual budget per order (₹)</Label>
-                    <Input id="default_budget" name="default_budget" type="number" min={50} defaultValue={500} />
+                    <Label htmlFor="default_budget">Budget per order (₹)</Label>
+                    <Input
+                      id="default_budget"
+                      name="default_budget"
+                      type="number"
+                      min={50}
+                      defaultValue={500}
+                      aria-describedby="budget-hint"
+                    />
+                    <p id="budget-hint" className="text-xs text-muted-foreground">
+                      Orders above this need your OK first.
+                    </p>
                   </div>
                 </>
               )}

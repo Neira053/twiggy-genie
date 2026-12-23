@@ -67,14 +67,18 @@ function ProfileCard({ profile }: { profile: Profile }) {
               <Input id="name" name="name" defaultValue={profile.name} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="default_budget">Usual budget (₹)</Label>
+              <Label htmlFor="default_budget">Budget per order (₹)</Label>
               <Input
                 id="default_budget"
                 name="default_budget"
                 type="number"
                 min={50}
                 defaultValue={profile.default_budget}
+                aria-describedby="budget-hint"
               />
+              <p id="budget-hint" className="text-xs text-muted-foreground">
+                Orders above this need your OK first.
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="city">City</Label>

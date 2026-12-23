@@ -44,6 +44,9 @@ export const users = pgTable("users", {
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
   defaultBudget: integer("default_budget").notNull().default(500),
+  // True once the user has stated a budget themselves (sign-up, settings, eval token).
+  // Then orders above it need their explicit OK; otherwise ₹500 is only a hint.
+  budgetSet: boolean("budget_set").notNull().default(false),
   isEvalUser: boolean("is_eval_user").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

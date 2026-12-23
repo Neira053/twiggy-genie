@@ -34,12 +34,16 @@ const AllergensField = z.array(z.string()).max(20);
 /** null / "" count as "not given", so a harness that sends `"budget": null` gets the default. */
 const absentToUndefined = (v: unknown) => (v === null || v === "" ? undefined : v);
 
+/** A new user's budget when they haven't stated one: shown as a hint, never enforced. */
+const DEFAULT_BUDGET = 500;
+
 export const EvalProfileInput = z.object({
   diet: DietField,
   allergens: z.preprocess(absentToUndefined, AllergensField.default([])),
   city: CityField,
   // Rupees; fractional budgets (499.5) are rounded rather than rejected.
-  budget: z.preprocess(absentToUndefined, z.coerce.number().positive().max(100000).transform(Math.round).default(500)),
+  // Optional: a budget given here becomes a limit (orders above it need the user's OK).
+  budget: z.preprocess(absentToUndefined, z.coerce.number().positive().max(100000).transform(Math.round).optional()),
 });
 
 export const SignupInput = z.object({
@@ -49,7 +53,7 @@ export const SignupInput = z.object({
   city: CityField,
   diet: DietField.default("nonveg"),
   allergens: AllergensField.default([]),
-  default_budget: z.coerce.number().int().positive().max(100000).default(500),
+  default_budget: z.coerce.number().int().positive().max(100000).optional(),
   address_line: z.string().max(200).optional(),
 });
 
@@ -105,6 +109,7 @@ export function profileView(u: User) {
     lat: u.lat,
     lng: u.lng,
     default_budget: u.defaultBudget,
+    budget_set: u.budgetSet,
   };
 }
 
@@ -126,7 +131,8 @@ export async function createEvalUser(input: z.infer<typeof EvalProfileInput>) {
       diet: input.diet as Diet,
       allergens,
       city: input.city,
-      defaultBudget: input.budget,
+      defaultBudget: input.budget ?? DEFAULT_BUDGET,
+      budgetSet: input.budget !== undefined,
       isEvalUser: true,
       ...defaultAddress(input.city),
     })
@@ -149,7 +155,8 @@ export async function signup(input: z.infer<typeof SignupInput>): Promise<User> 
       diet: input.diet as Diet,
       allergens,
       city: input.city,
-      defaultBudget: input.default_budget,
+      defaultBudget: input.default_budget ?? DEFAULT_BUDGET,
+      budgetSet: input.default_budget !== undefined,
       ...addr,
       addressLine: input.address_line?.trim() || addr.addressLine,
     })
@@ -178,7 +185,7 @@ export async function updateProfile(user: User, patch: z.infer<typeof ProfilePat
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.diet !== undefined) next.diet = patch.diet as Diet;
   if (patch.allergens !== undefined) next.allergens = allergensOrThrow(patch.allergens);
-  if (patch.default_budget !== undefined) next.defaultBudget = patch.default_budget;
+  if (patch.default_budget !== undefined) Object.assign(next, { defaultBudget: patch.default_budget, budgetSet: true });
   const movingCity = patch.city !== undefined && patch.city !== user.city;
   if (movingCity) {
     // Moving city resets the address to that city's default unless a new one is given.

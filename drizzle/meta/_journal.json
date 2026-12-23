@@ -15,6 +15,13 @@
       "when": 1797876573803,
       "tag": "0001_token_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798017387591,
+      "tag": "0002_budget_set",
+      "breakpoints": true
     }
   ]
 }

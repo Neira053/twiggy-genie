@@ -167,6 +167,11 @@ function PreviewCard({ data }: { data: PreviewOrderOutput }) {
         <span className="tabular-nums">{rupees(data.total)}</span>
       </div>
       <p className="mt-1 text-xs text-pencil">Delivering to {data.delivery_address}</p>
+      {data.requires_budget_confirmation && (
+        <p className="mt-2 rounded-md bg-rose-soft px-2 py-1 text-xs text-rose-ink">
+          Over your budget: saying yes means you&apos;re fine paying {rupees(data.total)}.
+        </p>
+      )}
       {data.requires_high_value_confirmation && (
         <p className="mt-2 rounded-md bg-rose-soft px-2 py-1 text-xs text-rose-ink">
           Above ₹2,000: Genie will ask you to confirm twice.

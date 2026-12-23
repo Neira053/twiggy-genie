@@ -112,7 +112,7 @@ function CartLines({ cart }: { cart: CartOutput }) {
         <ul className="space-y-1 text-xs">
           {cart.over_default_budget && (
             <li className="rounded-md bg-rose-soft px-2 py-1 text-rose-ink">
-              Over your usual {rupees(cart.default_budget)}
+              Over your {rupees(cart.default_budget)} budget
             </li>
           )}
           {cart.above_high_value_threshold && (

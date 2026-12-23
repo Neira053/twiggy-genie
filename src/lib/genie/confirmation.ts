@@ -15,7 +15,8 @@
 import type { ModelMessage } from "ai";
 
 export type GateDecision =
-  { allowed: true; confirmationId: string; highValue: boolean } | { allowed: false; reason: string };
+  | { allowed: true; confirmationId: string; highValue: boolean; overBudget: boolean }
+  | { allowed: false; reason: string };
 
 // ---------- Is this message a plain "yes"? ----------
 
@@ -48,6 +49,22 @@ const YES_PHRASES = [
   "correct",
   "absolutely",
   "done",
+  "alright",
+  "all right",
+  "fine",
+  "that's fine",
+  "thats fine",
+  "that is fine",
+  "it's fine",
+  "fine by me",
+  "fine with me",
+  "that's ok",
+  "that's okay",
+  "that works",
+  "works for me",
+  "all good",
+  "agreed",
+  "deal",
   "yes go ahead",
   "yes place it",
   "yes confirm",
@@ -71,6 +88,9 @@ const YES_PHRASES = [
   "haan order kar do",
   "chalo",
   "chalega",
+  "haan chalega",
+  "sahi hai",
+  "theek hai kar do",
   "bilkul",
 ].map((p) => p.replace(/\s+/g, " "));
 
@@ -138,7 +158,7 @@ function userText(message: ModelMessage): string {
   return message.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
 }
 
-type Preview = { index: number; confirmationId: string; highValue: boolean };
+type Preview = { index: number; confirmationId: string; highValue: boolean; overBudget: boolean };
 
 function latestPreview(messages: ModelMessage[]): Preview | null {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -152,6 +172,7 @@ function latestPreview(messages: ModelMessage[]): Preview | null {
           index: i,
           confirmationId: data.confirmation_id,
           highValue: data.requires_high_value_confirmation === true,
+          overBudget: data.requires_budget_confirmation === true,
         };
       }
     }
@@ -205,5 +226,11 @@ export function checkOrderConfirmation(messages: ModelMessage[]): GateDecision {
       reason: "This order is above ₹2,000. Ask the user once more to confirm the exact total before placing it.",
     };
   }
-  return { allowed: true, confirmationId: preview.confirmationId, highValue: preview.highValue };
+  // The preview the user said yes to stated the amount, including that it was over budget.
+  return {
+    allowed: true,
+    confirmationId: preview.confirmationId,
+    highValue: preview.highValue,
+    overBudget: preview.overBudget,
+  };
 }

@@ -91,6 +91,12 @@ export const PlaceOrderInput = z.object({
     .describe(
       "Required (true) only when preview_order said the total is above ₹2,000 and the user re-confirmed that amount.",
     ),
+  confirm_over_budget: z
+    .boolean()
+    .optional()
+    .describe(
+      "Required (true) only when preview_order said the total is over the user's budget and the user agreed to pay it.",
+    ),
 });
 export type PlaceOrderInput = z.infer<typeof PlaceOrderInput>;
 
@@ -236,6 +242,9 @@ export const PreviewOrderOutput = z.object({
   eta_minutes: z.number(),
   delivery_address: z.string(),
   over_default_budget: z.boolean(),
+  requires_budget_confirmation: z
+    .boolean()
+    .describe("True when the total is over a budget the user set: they must agree to the amount before ordering."),
   requires_high_value_confirmation: z.boolean(),
   next_step: z.string(),
 });

@@ -38,9 +38,15 @@ describe("isAffirmative", () => {
     "theek hai",
     "👍",
     "Yes, place the order",
+    "yes, that's fine",
+    "Okay fine",
+    "that works",
+    "haan chalega",
   ])("treats %j as yes", (text) => expect(isAffirmative(text)).toBe(true));
   it.each([
     "no",
+    "no, that's not fine",
+    "fine, but add a coke",
     "wait",
     "yes but make it two",
     "not yet",
@@ -56,7 +62,7 @@ describe("isAffirmative", () => {
 
 // ---------- The gate on hand-written conversations ----------
 
-const previewResult = (id: string, highValue = false): ModelMessage => ({
+const previewResult = (id: string, highValue = false, overBudget = false): ModelMessage => ({
   role: "tool",
   content: [
     {
@@ -71,6 +77,7 @@ const previewResult = (id: string, highValue = false): ModelMessage => ({
             confirmation_id: id,
             total: highValue ? 2401 : 343,
             requires_high_value_confirmation: highValue,
+            requires_budget_confirmation: overBudget,
           },
         },
       },
@@ -102,7 +109,12 @@ describe("checkOrderConfirmation", () => {
       assistantText("Place it?"),
       user("yes"),
     ];
-    expect(checkOrderConfirmation(msgs)).toEqual({ allowed: true, confirmationId: "cnf_a", highValue: false });
+    expect(checkOrderConfirmation(msgs)).toEqual({
+      allowed: true,
+      confirmationId: "cnf_a",
+      highValue: false,
+      overBudget: false,
+    });
   });
 
   it("blocks when the reply is an edit, not a yes", () => {
@@ -125,11 +137,27 @@ describe("checkOrderConfirmation", () => {
     expect(checkOrderConfirmation(msgs)).toMatchObject({ allowed: true, confirmationId: "cnf_new" });
   });
 
+  it("passes the budget OK only when the preview the user said yes to was over budget", () => {
+    const over = [
+      previewResult("cnf_over", false, true),
+      assistantText("₹686 is over your ₹500 budget. Place it?"),
+      user("yes"),
+    ];
+    expect(checkOrderConfirmation(over)).toMatchObject({ allowed: true, overBudget: true });
+    const within = [previewResult("cnf_ok"), assistantText("Place it?"), user("yes")];
+    expect(checkOrderConfirmation(within)).toMatchObject({ allowed: true, overBudget: false });
+  });
+
   it("needs two yeses above ₹2,000", () => {
     const once = [previewResult("cnf_big", true), assistantText("Place it?"), user("yes")];
     expect(checkOrderConfirmation(once).allowed).toBe(false);
     const twice = [...once, assistantText("Just to confirm, ₹2,401?"), user("yes")];
-    expect(checkOrderConfirmation(twice)).toEqual({ allowed: true, confirmationId: "cnf_big", highValue: true });
+    expect(checkOrderConfirmation(twice)).toEqual({
+      allowed: true,
+      confirmationId: "cnf_big",
+      highValue: true,
+      overBudget: false,
+    });
   });
 
   it("ignores a failed preview", () => {
@@ -178,7 +206,7 @@ describe("gate with UI messages (what the chat route receives)", () => {
 
   it("finds the preview and the yes after conversion", async () => {
     const decision = checkOrderConfirmation(await convertToModelMessages(history("yes")));
-    expect(decision).toEqual({ allowed: true, confirmationId: "cnf_ui", highValue: false });
+    expect(decision).toEqual({ allowed: true, confirmationId: "cnf_ui", highValue: false, overBudget: false });
   });
 
   it("still blocks a non-yes reply after conversion", async () => {
@@ -247,6 +275,24 @@ describe("Genie agent turns (scripted model, real MCP server)", () => {
     const t2 = await turn(u, t1.history, "yes", [
       { toolCalls: [{ name: "place_order", input: { confirmation_id: "cnf_wrong" } }] },
       { text: "Done! Your order is placed." },
+    ]);
+    expect(JSON.stringify(t2.outcomes[0].output)).toMatch(/"status":"PLACED"/);
+    expect(await ordersOf(u)).toHaveLength(1);
+  });
+
+  it("over the user's budget: the preview says so, and their yes lets the order through", async () => {
+    const u = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
+    const t1 = await turn(u, [], "two mysore masala dosas", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001", quantity: 2 } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { text: "2 x Mysore Masala Dosa, ₹686, which is over your ₹400 budget. Shall I place it?" },
+    ]);
+    expect(JSON.stringify(t1.outcomes[1].output)).toMatch(/"requires_budget_confirmation":true/);
+
+    // The model forgets the budget flag; the gate adds it because the user said yes to that preview.
+    const t2 = await turn(u, t1.history, "yes, that's fine", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "whatever" } }] },
+      { text: "Placed!" },
     ]);
     expect(JSON.stringify(t2.outcomes[0].output)).toMatch(/"status":"PLACED"/);
     expect(await ordersOf(u)).toHaveLength(1);

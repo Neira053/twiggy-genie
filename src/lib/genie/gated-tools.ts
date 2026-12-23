@@ -34,7 +34,12 @@ export function withConfirmationGate<T extends ToolSet>(tools: T): T {
         if (!decision.allowed) return blocked(decision.reason);
         // Use the confirmation the user actually approved, whatever id the model passed.
         return execute(
-          { ...input, confirmation_id: decision.confirmationId, confirm_high_value: decision.highValue },
+          {
+            ...input,
+            confirmation_id: decision.confirmationId,
+            confirm_high_value: decision.highValue,
+            confirm_over_budget: decision.overBudget,
+          },
           options,
         );
       },

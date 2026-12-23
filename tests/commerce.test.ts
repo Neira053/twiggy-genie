@@ -282,22 +282,50 @@ describe("preview_order -> place_order (the confirmation flow)", () => {
     );
   });
 
-  it("asks again above ₹2,000", async () => {
+  it("asks again above ₹2,000 (and, with a ₹500 budget set, for the budget too)", async () => {
     const user = await userWithCart(7); // 7 x 343 = 2401
     const p = await previewOrder(user);
-    expect(p.requires_high_value_confirmation).toBe(true);
+    expect(p).toMatchObject({ requires_high_value_confirmation: true, requires_budget_confirmation: true });
     expect(p.next_step).toMatch(/2000|2,000/);
-    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe(
-      "HIGH_VALUE_CONFIRMATION_REQUIRED",
+    const id = p.confirmation_id;
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: id }))).toBe("HIGH_VALUE_CONFIRMATION_REQUIRED");
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: id, confirm_high_value: true }))).toBe(
+      "OVER_BUDGET_CONFIRMATION_REQUIRED",
     );
-    // The id was not burned: after the user re-confirms, it works with the flag.
-    const order = await placeOrder(user, { confirmation_id: p.confirmation_id, confirm_high_value: true });
+    // The id was not burned: once the user has OK'd both, it works.
+    const order = await placeOrder(user, { confirmation_id: id, confirm_high_value: true, confirm_over_budget: true });
     expect(order.total).toBe(2401);
   });
 
-  it("flags carts over the user's default budget", async () => {
-    const user = await userWithCart(2); // 686 > 500
-    expect((await previewOrder(user)).over_default_budget).toBe(true);
+  it("a budget the user set is a limit: going over needs their OK", async () => {
+    const user = await userWithCart(2); // 686 > the ₹500 they set
+    const p = await previewOrder(user);
+    expect(p).toMatchObject({ over_default_budget: true, requires_budget_confirmation: true });
+    expect(p.next_step).toMatch(/over their ₹500 budget/);
+    expect(await errorCode(() => placeOrder(user, { confirmation_id: p.confirmation_id }))).toBe(
+      "OVER_BUDGET_CONFIRMATION_REQUIRED",
+    );
+    const order = await placeOrder(user, { confirmation_id: p.confirmation_id, confirm_over_budget: true });
+    expect(order.total).toBe(686);
+  });
+
+  it("a budget nobody set is only a hint", async () => {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru" }); // no budget given: ₹500 default
+    await addToCart(user, { dish_id: "D0001", quantity: 2 });
+    const p = await previewOrder(user);
+    expect(p).toMatchObject({ over_default_budget: true, requires_budget_confirmation: false });
+    expect((await placeOrder(user, { confirmation_id: p.confirmation_id })).total).toBe(686);
+  });
+
+  it("checks the budget as it is at order time, not at preview time", async () => {
+    const roomy = await makeUser({ diet: "veg", city: "Bengaluru", budget: 1000 });
+    await addToCart(roomy, { dish_id: "D0001", quantity: 2 });
+    const p = await previewOrder(roomy);
+    expect(p.requires_budget_confirmation).toBe(false);
+    const tighter = await updateProfile(roomy, { default_budget: 600 }); // lowered after the preview
+    expect(await errorCode(() => placeOrder(tighter, { confirmation_id: p.confirmation_id }))).toBe(
+      "OVER_BUDGET_CONFIRMATION_REQUIRED",
+    );
   });
 
   it("an empty cart can't be previewed", async () => {
@@ -391,6 +419,27 @@ describe("profile changes between preview and place", () => {
 });
 
 describe("accounts", () => {
+  it("records whether the user set their budget (eval token, sign-up, settings)", async () => {
+    expect((await makeUser({ diet: "veg", city: "Pune", budget: 300 })).budgetSet).toBe(true);
+    const plain = await makeUser({ diet: "veg", city: "Pune" });
+    expect(plain).toMatchObject({ defaultBudget: 500, budgetSet: false });
+    expect((await updateProfile(plain, { default_budget: 450 })).budgetSet).toBe(true);
+    const stamp = Date.now();
+    const signedUp = await signup(
+      SignupInput.parse({
+        email: `b.${stamp}@example.com`,
+        password: "long-enough",
+        city: "Pune",
+        default_budget: 400,
+      }),
+    );
+    expect(signedUp).toMatchObject({ defaultBudget: 400, budgetSet: true });
+    const noBudget = await signup(
+      SignupInput.parse({ email: `nb.${stamp}@example.com`, password: "long-enough", city: "Pune" }),
+    );
+    expect(noBudget).toMatchObject({ defaultBudget: 500, budgetSet: false });
+  });
+
   it("moving city resets the address, even when a form sends the old one back", async () => {
     const user = await makeUser({ diet: "veg", city: "Bengaluru" });
     const withStreet = await updateProfile(user, { address_line: "12 MG Road, Bengaluru" });
@@ -414,7 +463,8 @@ describe("accounts", () => {
   it("is lenient with eval profiles (null, fractional and string values)", () => {
     const p = EvalProfileInput.parse({ diet: "Vegetarian", city: "bangalore", allergens: null, budget: 499.5 });
     expect(p).toEqual({ diet: "veg", city: "Bengaluru", allergens: [], budget: 500 });
-    expect(EvalProfileInput.parse({ diet: "veg", city: "Pune", budget: null }).budget).toBe(500);
+    // No budget (or null) means "not set": stored as the ₹500 default, but not a limit.
+    expect(EvalProfileInput.parse({ diet: "veg", city: "Pune", budget: null }).budget).toBeUndefined();
     expect(EvalProfileInput.parse({ diet: "veg", city: "Pune", budget: "750" }).budget).toBe(750);
   });
 });
