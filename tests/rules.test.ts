@@ -1,6 +1,7 @@
 /** Unit tests for the pure rules: no database needed. */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { checkDish, dietAllows, normalizeAllergens, normalizeCity, normalizeDiet } from "@/lib/diet";
 import { sanitizeUntrustedText } from "@/lib/sanitize";
 import { haversineKm, travelMinutes } from "@/lib/geo";
@@ -9,6 +10,7 @@ import { queryTokens } from "@/lib/commerce/text-match";
 import { normalizeDishId, normalizeRestaurantId } from "@/lib/commerce/ids";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { dishKind } from "@/components/genie/dish-kind";
+import { DISH_PHOTOS, LICENSES, baseDishName, dishPhoto } from "@/components/genie/dish-photos";
 
 describe("diet rules", () => {
   const veg = { vegType: "veg" as const, jainFriendly: false };
@@ -172,5 +174,44 @@ describe("dish sketches", () => {
     expect(dishKind("Paneer Butter Masala")).toBe("curry");
     expect(dishKind("Egg Fried Rice")).toBe("rice");
     expect(dishKind("Something new")).toBe("plate");
+  });
+});
+
+describe("dish photos", () => {
+  const dishes: { name: string }[] = JSON.parse(readFileSync("data/dishes.json", "utf8"));
+  const bases = new Set(dishes.map((d) => baseDishName(d.name)));
+
+  it("sees the 3,000 dishes as 46 dishes in different sizes", () => {
+    expect(bases.size).toBe(46);
+    expect(baseDishName("Idli Sambar (Combo)")).toBe("Idli Sambar");
+    expect(baseDishName("Veg Thali (Coastal) (Large)")).toBe("Veg Thali (Coastal)");
+  });
+
+  it("has a photo for every dish in the dataset, and none for dishes it doesn't have", () => {
+    expect([...bases].filter((b) => !DISH_PHOTOS[b])).toEqual([]);
+    expect(Object.keys(DISH_PHOTOS).filter((k) => !bases.has(k))).toEqual([]);
+  });
+
+  it("points at real Commons paths (folders are the MD5 of the file name) with a known license", () => {
+    for (const [dish, [path, author, license]] of Object.entries(DISH_PHOTOS)) {
+      const file = path.split("/").at(-1)!;
+      const md5 = createHash("md5").update(file).digest("hex");
+      expect(path, dish).toBe(`${md5[0]}/${md5.slice(0, 2)}/${file}`);
+      expect(author.length, dish).toBeGreaterThan(0);
+      expect(LICENSES[license], dish).toBeDefined();
+    }
+  });
+
+  it("builds a thumbnail, a source page and a credit line", () => {
+    const p = dishPhoto("Butter Chicken (Large)")!;
+    expect(p.dish).toBe("Butter Chicken");
+    expect(p.src).toBe(
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/4/41/Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg/120px-Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg",
+    );
+    expect(p.page).toBe(
+      "https://commons.wikimedia.org/wiki/File:Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg",
+    );
+    expect(p.credit).toBe("Photo: Yuvraj Singh 97, CC BY-SA 4.0, via Wikimedia Commons");
+    expect(dishPhoto("Something new")).toBeUndefined();
   });
 });

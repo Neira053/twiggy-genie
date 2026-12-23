@@ -95,6 +95,9 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
           <Button asChild variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink">
             <Link href="/settings">Settings</Link>
           </Button>
+          <Button asChild variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink">
+            <Link href="/credits">Photo credits</Link>
+          </Button>
           <Button variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink" onClick={signOut}>
             Sign out
           </Button>
