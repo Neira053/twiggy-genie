@@ -6,15 +6,20 @@
  * share or leak. Elsewhere, set AI_GATEWAY_API_KEY.
  *
  * GENIE_MODEL switches the model, e.g. "google/gemini-3.8-flash". For a Google
- * model with GOOGLE_GENERATIVE_AI_API_KEY set, Genie calls Gemini directly instead.
+ * model with GOOGLE_GENERATIVE_AI_API_KEY set, Genie calls Gemini directly instead;
+ * with only that key set, Genie defaults to Gemini.
  */
 import { google } from "@ai-sdk/google";
 import { gateway, type LanguageModel } from "ai";
 
 export const DEFAULT_GENIE_MODEL = "anthropic/claude-haiku-5.5";
+/** Used when a Gemini key is set and GENIE_MODEL isn't. */
+export const DEFAULT_GEMINI_MODEL = "google/gemini-3.8-flash";
 
 export function genieModelId(): string {
-  return process.env.GENIE_MODEL?.trim() || DEFAULT_GENIE_MODEL;
+  const chosen = process.env.GENIE_MODEL?.trim();
+  if (chosen) return chosen;
+  return process.env.GOOGLE_GENERATIVE_AI_API_KEY ? DEFAULT_GEMINI_MODEL : DEFAULT_GENIE_MODEL;
 }
 
 /** True when the model is Google's and the user brought their own Gemini key. */

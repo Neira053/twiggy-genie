@@ -69,7 +69,12 @@ export async function runGenieTurn({
       abortSignal,
       onStepEnd,
       onFinish: cleanup,
-      onError: cleanup,
+      // Replacing onError also replaces the SDK's default logging, so log here:
+      // without it a model or key problem leaves nothing in the server logs.
+      onError: async ({ error }) => {
+        console.error("Genie model call failed:", error);
+        await cleanup();
+      },
       onAbort: cleanup,
     });
   } catch (err) {

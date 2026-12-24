@@ -11,6 +11,7 @@ import { CommerceError } from "@/lib/errors";
 import { errorResponse, parseBody } from "@/lib/http";
 import { runGenieTurn } from "@/lib/genie/agent";
 import { genieConfigured, genieModelId } from "@/lib/genie/model";
+import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { assertGenieRateLimit } from "@/lib/genie/rate-limit";
 import { createUsageTracker } from "@/lib/genie/usage";
 import { MAX_MESSAGE_CHARS } from "@/components/genie/chat-state";
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
     });
     return result.toUIMessageStreamResponse({
       messageMetadata: ({ part }) => (part.type === "finish" ? { usage: usage.summary(part.totalUsage) } : undefined),
-      onError: () => "Genie hit a problem. Please try again.",
+      onError: genieTurnErrorText, // agent.ts logs the cause; this is what the chat shows
     });
   } catch (err) {
     return errorResponse(err);

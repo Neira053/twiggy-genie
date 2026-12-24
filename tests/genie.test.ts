@@ -17,6 +17,7 @@ import { issueToken } from "@/lib/auth/tokens";
 import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
 import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId } from "@/lib/genie/model";
 import { awaitingConfirmation, chatErrorText } from "@/components/genie/chat-state";
+import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -463,12 +464,15 @@ describe("genie model selection", () => {
     expect(genieConfigured()).toBe(true);
   });
 
-  it("uses a Gemini key only for Google models", () => {
+  it("defaults to Gemini when only a Gemini key is set, and uses that key only for Google models", () => {
     clear();
     vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "g-key");
-    expect(genieConfigured()).toBe(false); // default model is Anthropic: a Gemini key doesn't help
-    vi.stubEnv("GENIE_MODEL", "google/gemini-3.8-flash");
+    expect(genieModelId()).toBe("google/gemini-3.8-flash");
     expect(genieConfigured()).toBe(true);
+    vi.stubEnv("GENIE_MODEL", "google/gemini-3.7-flash");
+    expect(genieModelId()).toBe("google/gemini-3.7-flash");
+    vi.stubEnv("GENIE_MODEL", "anthropic/claude-haiku-5.5");
+    expect(genieConfigured()).toBe(false); // a Gemini key doesn't reach Claude
   });
 });
 
@@ -513,5 +517,21 @@ describe("chat error text", () => {
     expect(chatErrorText(new Error(body))).toBe("You're sending messages too quickly.");
     for (const e of [undefined, new Error("Failed to fetch"), new Error('{"error":{}}'), new Error("[1]")])
       expect(chatErrorText(e)).toMatch(/couldn't answer that/);
+  });
+});
+
+describe("when the model call fails", () => {
+  it("shows a rate-limit message for a 429, wrapped or not", () => {
+    const limited = Object.assign(new Error("Too Many Requests"), { statusCode: 429 });
+    const wrapped = Object.assign(new Error("Failed after 3 attempts"), { lastError: limited });
+    for (const e of [limited, wrapped, new Error("RESOURCE_EXHAUSTED: quota exceeded")]) {
+      expect(chatErrorText(new Error(genieTurnErrorText(e)))).toMatch(/too many requests/);
+    }
+  });
+
+  it("shows an honest message for anything else", () => {
+    const text = chatErrorText(new Error(genieTurnErrorText(new Error("API key not valid"))));
+    expect(text).toBe("Genie hit a problem. Please try again; your order panel shows what's in your cart.");
+    expect(text).not.toMatch(/API key/);
   });
 });
