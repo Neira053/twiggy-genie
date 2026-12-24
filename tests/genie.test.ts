@@ -15,7 +15,13 @@ import { POST as chatRoute } from "@/app/api/chat/route";
 import { SESSION_COOKIE, createSessionJwt } from "@/lib/auth/session";
 import { issueToken } from "@/lib/auth/tokens";
 import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
-import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId, genieProviderOptions } from "@/lib/genie/model";
+import {
+  DEFAULT_GENIE_MODEL,
+  genieConfigured,
+  genieModelId,
+  genieModelRoute,
+  genieProviderOptions,
+} from "@/lib/genie/model";
 import { awaitingConfirmation, chatErrorText } from "@/components/genie/chat-state";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
@@ -473,6 +479,32 @@ describe("genie model selection", () => {
     expect(genieModelId()).toBe("google/gemini-3.7-flash");
     vi.stubEnv("GENIE_MODEL", "anthropic/claude-haiku-5.5");
     expect(genieConfigured()).toBe(false); // a Gemini key doesn't reach Claude
+  });
+
+  it("reads GENIE_MODEL pasted with quotes, backticks or a 'GENIE_MODEL=' prefix", () => {
+    clear();
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "g-key");
+    for (const raw of [
+      "`google/gemini-3.5-flash-lite`",
+      '"google/gemini-3.5-flash-lite"',
+      "GENIE_MODEL=google/gemini-3.5-flash-lite ",
+    ]) {
+      vi.stubEnv("GENIE_MODEL", raw);
+      expect(genieModelId()).toBe("google/gemini-3.5-flash-lite");
+      expect(genieModelRoute()).toBe("google/gemini-3.5-flash-lite via the Gemini API");
+    }
+  });
+
+  it("says in the log why a turn goes through AI Gateway, without the key", () => {
+    clear();
+    vi.stubEnv("GENIE_MODEL", "google/gemini-3.5-flash-lite");
+    expect(genieModelRoute()).toBe(
+      "google/gemini-3.5-flash-lite via AI Gateway (GOOGLE_GENERATIVE_AI_API_KEY is not set)",
+    );
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "g-key-secret");
+    vi.stubEnv("GENIE_MODEL", "anthropic/claude-haiku-5.5");
+    expect(genieModelRoute()).toBe("anthropic/claude-haiku-5.5 via AI Gateway (not a google/* model)");
+    expect(genieModelRoute()).not.toContain("g-key-secret");
   });
 
   it("keeps Gemini 3 thinking short and leaves other models alone", () => {

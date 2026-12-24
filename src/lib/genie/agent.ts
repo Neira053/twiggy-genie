@@ -11,7 +11,7 @@ import { isStepCount, streamText, type LanguageModel, type ModelMessage } from "
 import type { User } from "@/db/schema";
 import { issueToken, revokeToken } from "@/lib/auth/tokens";
 import { withConfirmationGate } from "./gated-tools";
-import { genieModel, genieProviderOptions } from "./model";
+import { genieModel, genieModelRoute, genieProviderOptions } from "./model";
 import { buildSystemPrompt } from "./prompt";
 
 /** Long enough for search -> menu -> several cart edits -> preview in one turn. */
@@ -79,7 +79,7 @@ export async function runGenieTurn({
       // Replacing onError also replaces the SDK's default logging, so log here:
       // without it a model or key problem leaves nothing in the server logs.
       onError: async ({ error }) => {
-        console.error("Genie model call failed:", error);
+        console.error(`Genie model call failed (${model ? "custom model" : genieModelRoute()}):`, error);
         await cleanup();
       },
       onAbort: async () => {

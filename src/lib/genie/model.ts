@@ -20,8 +20,17 @@ export const DEFAULT_GENIE_MODEL = "anthropic/claude-haiku-5.5";
  */
 export const DEFAULT_GEMINI_MODEL = "google/gemini-3.5-flash-lite";
 
+/** Tolerates a value pasted with quotes or backticks, or with "GENIE_MODEL=" in front. */
+function cleanModelId(raw: string | undefined): string {
+  return (raw ?? "")
+    .trim()
+    .replace(/^GENIE_MODEL\s*=\s*/i, "")
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .trim();
+}
+
 export function genieModelId(): string {
-  const chosen = process.env.GENIE_MODEL?.trim();
+  const chosen = cleanModelId(process.env.GENIE_MODEL);
   if (chosen) return chosen;
   return process.env.GOOGLE_GENERATIVE_AI_API_KEY ? DEFAULT_GEMINI_MODEL : DEFAULT_GENIE_MODEL;
 }
@@ -34,6 +43,16 @@ function usesDirectGemini(modelId: string): boolean {
 export function genieModel(): LanguageModel {
   const id = genieModelId();
   return usesDirectGemini(id) ? google(id.replace(/^google\//, "")) : gateway(id);
+}
+
+/** For the server log: which model a turn uses and how it's reached (never the key itself). */
+export function genieModelRoute(): string {
+  const id = genieModelId();
+  if (usesDirectGemini(id)) return `${id} via the Gemini API`;
+  const why = process.env.GOOGLE_GENERATIVE_AI_API_KEY
+    ? "not a google/* model"
+    : "GOOGLE_GENERATIVE_AI_API_KEY is not set";
+  return `${id} via AI Gateway (${why})`;
 }
 
 /** Can Genie reach a model here? (On Vercel the gateway uses OIDC, so no key is needed.) */
