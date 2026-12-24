@@ -11,12 +11,16 @@ import { isStepCount, streamText, type LanguageModel, type ModelMessage } from "
 import type { User } from "@/db/schema";
 import { issueToken, revokeToken } from "@/lib/auth/tokens";
 import { withConfirmationGate } from "./gated-tools";
-import { genieModel } from "./model";
+import { genieModel, genieProviderOptions } from "./model";
 import { buildSystemPrompt } from "./prompt";
 
 /** Long enough for search -> menu -> several cart edits -> preview in one turn. */
 const MAX_STEPS = 10;
 const TURN_TOKEN_TTL_SECONDS = 600;
+/** The chat route may run 60 s; stop a little earlier so the stop is ours, and logged. */
+const TURN_TIMEOUT_MS = 55_000;
+/** A model call that hasn't started answering in this long is stuck. */
+const FIRST_CHUNK_TIMEOUT_MS = 25_000;
 
 export type GenieTurnOptions = {
   user: User;
@@ -67,6 +71,9 @@ export async function runGenieTurn({
       tools,
       stopWhen: isStepCount(MAX_STEPS),
       abortSignal,
+      // Stop before the platform's 60 s limit kills the function silently.
+      timeout: { totalMs: TURN_TIMEOUT_MS, firstChunkMs: FIRST_CHUNK_TIMEOUT_MS },
+      ...(model ? {} : { providerOptions: genieProviderOptions() }),
       onStepEnd,
       onFinish: cleanup,
       // Replacing onError also replaces the SDK's default logging, so log here:
@@ -75,7 +82,10 @@ export async function runGenieTurn({
         console.error("Genie model call failed:", error);
         await cleanup();
       },
-      onAbort: cleanup,
+      onAbort: async () => {
+        if (!abortSignal?.aborted) console.warn("Genie turn stopped early: the model took too long.");
+        await cleanup();
+      },
     });
   } catch (err) {
     await cleanup();

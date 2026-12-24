@@ -31,6 +31,10 @@ export function awaitingConfirmation(messages: UIMessage[]): boolean {
 
 const DEFAULT_CHAT_ERROR = "Genie couldn't answer that. Your cart is unchanged.";
 
+/** Shown when a reply ends early without you pressing stop (the server's time limit). */
+export const CUT_SHORT_TEXT =
+  "Genie took too long to answer. Please try again; your order panel shows what's in your cart.";
+
 /**
  * What to tell you when a chat request fails. The chat transport puts the server's
  * response body in the error message; when that is a Twiggy error, its message

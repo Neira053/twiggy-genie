@@ -15,7 +15,7 @@ import { POST as chatRoute } from "@/app/api/chat/route";
 import { SESSION_COOKIE, createSessionJwt } from "@/lib/auth/session";
 import { issueToken } from "@/lib/auth/tokens";
 import { GENIE_TURNS_PER_MINUTE } from "@/lib/genie/rate-limit";
-import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId } from "@/lib/genie/model";
+import { DEFAULT_GENIE_MODEL, genieConfigured, genieModelId, genieProviderOptions } from "@/lib/genie/model";
 import { awaitingConfirmation, chatErrorText } from "@/components/genie/chat-state";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
@@ -467,12 +467,21 @@ describe("genie model selection", () => {
   it("defaults to Gemini when only a Gemini key is set, and uses that key only for Google models", () => {
     clear();
     vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "g-key");
-    expect(genieModelId()).toBe("google/gemini-3.8-flash");
+    expect(genieModelId()).toBe("google/gemini-3.5-flash-lite");
     expect(genieConfigured()).toBe(true);
     vi.stubEnv("GENIE_MODEL", "google/gemini-3.7-flash");
     expect(genieModelId()).toBe("google/gemini-3.7-flash");
     vi.stubEnv("GENIE_MODEL", "anthropic/claude-haiku-5.5");
     expect(genieConfigured()).toBe(false); // a Gemini key doesn't reach Claude
+  });
+
+  it("keeps Gemini 3 thinking short and leaves other models alone", () => {
+    expect(genieProviderOptions("google/gemini-3.5-flash-lite")).toEqual({
+      google: { thinkingConfig: { thinkingLevel: "low" } },
+    });
+    expect(genieProviderOptions("gemini-3.8-flash")).toBeDefined();
+    expect(genieProviderOptions("google/gemini-2.5-flash")).toBeUndefined();
+    expect(genieProviderOptions("anthropic/claude-haiku-5.5")).toBeUndefined();
   });
 });
 

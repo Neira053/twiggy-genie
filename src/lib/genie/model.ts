@@ -7,14 +7,18 @@
  *
  * GENIE_MODEL switches the model, e.g. "google/gemini-3.8-flash". For a Google
  * model with GOOGLE_GENERATIVE_AI_API_KEY set, Genie calls Gemini directly instead;
- * with only that key set, Genie defaults to Gemini.
+ * with only that key set, Genie defaults to Gemini Flash Lite.
  */
 import { google } from "@ai-sdk/google";
 import { gateway, type LanguageModel } from "ai";
 
 export const DEFAULT_GENIE_MODEL = "anthropic/claude-haiku-5.5";
-/** Used when a Gemini key is set and GENIE_MODEL isn't. */
-export const DEFAULT_GEMINI_MODEL = "google/gemini-3.8-flash";
+/**
+ * Used when a Gemini key is set and GENIE_MODEL isn't. Flash Lite because on
+ * Gemini's free tier the other Flash models allow only 20 requests a day; Flash
+ * Lite allows 500 (a Genie reply takes 2-4).
+ */
+export const DEFAULT_GEMINI_MODEL = "google/gemini-3.5-flash-lite";
 
 export function genieModelId(): string {
   const chosen = process.env.GENIE_MODEL?.trim();
@@ -36,4 +40,15 @@ export function genieModel(): LanguageModel {
 export function genieConfigured(): boolean {
   if (usesDirectGemini(genieModelId())) return true;
   return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
+}
+
+/**
+ * Gemini 3 models think before answering, by default at length; with eight tools
+ * that can take most of a minute. Genie's rules are enforced in code, so a short
+ * think is enough. Older Gemini models and other providers get no options.
+ */
+export function genieProviderOptions(modelId = genieModelId()) {
+  const id = modelId.replace(/^google\//, "");
+  if (!/^gemini-3/.test(id)) return undefined;
+  return { google: { thinkingConfig: { thinkingLevel: "low" as const } } };
 }

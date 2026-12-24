@@ -17,7 +17,7 @@ import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
-import { awaitingConfirmation, chatErrorText, MAX_MESSAGE_CHARS } from "./chat-state";
+import { awaitingConfirmation, chatErrorText, CUT_SHORT_TEXT, MAX_MESSAGE_CHARS } from "./chat-state";
 
 const STARTERS = [
   { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper text-ink" },
@@ -143,8 +143,15 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
 }
 
 export function GenieApp({ profile }: { profile: Profile }) {
+  // A reply that ends early without you pressing stop was cut short by the server's time limit.
+  const stoppedByYou = useRef(false);
+  const [cutShort, setCutShort] = useState(false);
   const { messages, sendMessage, status, stop, error, regenerate } = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
+    onFinish: ({ isAbort, isDisconnect }) => {
+      if ((isAbort || isDisconnect) && !stoppedByYou.current) setCutShort(true);
+      stoppedByYou.current = false;
+    },
   });
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
@@ -155,6 +162,7 @@ export function GenieApp({ profile }: { profile: Profile }) {
   function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
+    setCutShort(false);
     void sendMessage({ text: trimmed });
     setInput("");
     // You may have scrolled up to a dish card; your message and the reply land at the bottom.
@@ -208,10 +216,17 @@ export function GenieApp({ profile }: { profile: Profile }) {
         </ChatActionsProvider>
 
         <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
-          {error && (
+          {(error || cutShort) && (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-rose-soft px-3 py-2 text-sm text-rose-ink">
-              <span>{chatErrorText(error)}</span>
-              <Button size="sm" variant="outline" onClick={() => regenerate()}>
+              <span>{error ? chatErrorText(error) : CUT_SHORT_TEXT}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCutShort(false);
+                  void regenerate();
+                }}
+              >
                 Try again
               </Button>
             </div>
@@ -236,7 +251,10 @@ export function GenieApp({ profile }: { profile: Profile }) {
                 size="icon"
                 variant="outline"
                 className="rounded-full"
-                onClick={stop}
+                onClick={() => {
+                  stoppedByYou.current = true;
+                  void stop();
+                }}
                 aria-label="Stop"
               >
                 <SquareIcon className="size-4" />
