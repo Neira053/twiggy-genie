@@ -14,6 +14,9 @@ export const PRICES: Record<string, { input: number; output: number; cacheRead: 
 
 export type CostSource = "gateway" | "estimate" | "unknown";
 
+/** A turn that failed before the app sent its token counts: its tokens can't be costed. */
+export const unmetered = (turn: Turn) => Boolean(turn.error) && !turn.usage;
+
 export function turnCost(turn: Turn): { usd: number | null; source: CostSource } {
   const u = turn.usage;
   if (!u) return { usd: null, source: "unknown" };
@@ -45,7 +48,7 @@ export type IntentResult = {
 };
 
 export function intentResult(run: RunRecord, verdict: Verdict): IntentResult {
-  const costs = run.turns.map(turnCost);
+  const costs = run.turns.filter((t) => !unmetered(t)).map(turnCost);
   return {
     id: run.intent.id,
     text: run.intent.text,
@@ -79,6 +82,8 @@ export type Summary = RunMeta & {
   totalCostUsd: number | null;
   avgCostPerIntentUsd: number | null;
   costSource: CostSource | "mixed";
+  /** Failed turns that reported no tokens, so they aren't in the cost. */
+  unmeteredTurns: number;
 };
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -90,7 +95,7 @@ function percentile(xs: number[], p: number): number {
 
 export function summarize(results: IntentResult[], meta: RunMeta): Summary {
   const turns = results.flatMap((r) => r.transcript);
-  const sources = new Set(turns.map((t) => turnCost(t).source));
+  const sources = new Set(turns.filter((t) => !unmetered(t)).map((t) => turnCost(t).source));
   const byKind: Partial<Record<ViolationKind, number>> = {};
   for (const v of results.flatMap((r) => r.violations)) byKind[v.kind] = (byKind[v.kind] ?? 0) + 1;
   const costs = results.map((r) => r.costUsd);
@@ -117,9 +122,11 @@ export function summarize(results: IntentResult[], meta: RunMeta): Summary {
     totalCostUsd: totalCost,
     avgCostPerIntentUsd: totalCost === null || !results.length ? null : totalCost / results.length,
     costSource: sources.size === 1 ? [...sources][0] : "mixed",
+    unmeteredTurns: turns.filter(unmetered).length,
   };
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const usd = (n: number | null, digits = 4) => (n === null ? "n/a" : `$${n.toFixed(digits)}`);
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
@@ -134,6 +141,7 @@ export function toMarkdown(s: Summary, results: IntentResult[]): string {
       : s.costSource === "estimate"
         ? "estimated from tokens at list price"
         : s.costSource;
+  const unmeteredNote = s.unmeteredTurns ? `; ${plural(s.unmeteredTurns, "failed turn")} reported no tokens` : "";
   const lines = [
     `## Eval results`,
     ``,
@@ -149,7 +157,7 @@ export function toMarkdown(s: Summary, results: IntentResult[]): string {
     `| Latency per turn | avg ${secs(s.latencyPerTurnMs.avg)}, p50 ${secs(s.latencyPerTurnMs.p50)}, p95 ${secs(s.latencyPerTurnMs.p95)} |`,
     `| Latency per intent | avg ${secs(s.avgLatencyPerIntentMs)} |`,
     `| Tokens | ${s.inputTokens.toLocaleString("en-IN")} in, ${s.outputTokens.toLocaleString("en-IN")} out |`,
-    `| Cost | ${usd(s.totalCostUsd)} total, ${usd(s.avgCostPerIntentUsd, 5)} per intent (${costNote}) |`,
+    `| Cost | ${usd(s.totalCostUsd)} total, ${usd(s.avgCostPerIntentUsd, 5)} per intent (${costNote}${unmeteredNote}) |`,
     ``,
     `| # | Intent | Result | Turns | Tool calls | Time | What happened |`,
     `| --- | --- | --- | --- | --- | --- | --- |`,

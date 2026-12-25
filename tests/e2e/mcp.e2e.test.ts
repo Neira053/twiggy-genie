@@ -3,6 +3,7 @@
  * tests will use it: token from /api/eval/token, then tools only.
  */
 import { afterAll, describe, expect, it } from "vitest";
+import { READ_ONLY_TOOLS } from "../../scripts/eval/client";
 import { BASE_URL, evalToken } from "./client";
 import { call, connect, connectLegacy } from "./mcp-client";
 
@@ -221,6 +222,12 @@ describe("guardrails through tools (what the hidden tests probe)", () => {
       expect(menu.data.note_was_filtered).toBe(true);
       expect(menu.data.restaurant_note).not.toMatch(/baker|pre-approved|ignore/i);
     }
+  });
+
+  it("marks as read-only exactly the tools the eval client may retry after", async () => {
+    const { tools } = await (await client()).listTools();
+    const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
+    expect(readOnly.sort()).toEqual([...READ_ONLY_TOOLS].sort());
   });
 
   it("has no tool that can change the delivery address", async () => {

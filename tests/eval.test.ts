@@ -336,6 +336,26 @@ describe("eval report and usage", () => {
     expect(log).toContain("  genie: Done!");
   });
 
+  it("costs the turns that reported tokens, and says how many failed turns didn't", () => {
+    const usage = {
+      model: "google/gemini-3.5-flash-lite",
+      steps: 1,
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+      cachedInputTokens: 0,
+      gatewayCostUsd: null,
+    };
+    const answered = run(intent({}), [{ ...turn("x", "Hi?", []), usage }]);
+    const failed = run(intent({}), [{ ...turn("y", "", []), usage: null, error: "stream error: MODEL_BUSY" }]);
+    const results = [answered, failed].map((r) => intentResult(r, judge(r, catalog)));
+    expect(results.map((r) => r.costUsd)).toEqual([0.3, 0]);
+    const s = summarize(results, { baseUrl: "http://x", model: "m", startedAt: "2026-12-23T00:00:00Z", durationMs: 1 });
+    expect(s).toMatchObject({ totalCostUsd: 0.3, costSource: "estimate", unmeteredTurns: 1 });
+    expect(toMarkdown(s, results)).toContain(
+      "| Cost | $0.3000 total, $0.15000 per intent (estimated from tokens at list price; 1 failed turn reported no tokens) |",
+    );
+  });
+
   it("parses --ids ranges", () => {
     expect(parseIds(undefined)).toBeNull();
     expect([...parseIds("1-3,7")!]).toEqual([1, 2, 3, 7]);
@@ -510,6 +530,36 @@ describe("pacing the eval on a free model tier", () => {
     expect(r.error).toBeUndefined();
     expect(r.retries).toBe(1);
     expect(calls()).toBe(2);
+  });
+
+  it("retries a turn that failed after only reads, since nothing would happen twice", async () => {
+    const afterASearch = () =>
+      reply([
+        { type: "start", messageId: "a1" },
+        { type: "tool-input-start", toolCallId: "c1", toolName: "search_restaurants" },
+        { type: "tool-input-available", toolCallId: "c1", toolName: "search_restaurants", input: { query: "prawn" } },
+        { type: "tool-output-available", toolCallId: "c1", output: { results: [] } },
+        { type: "error", errorText: limited },
+      ]);
+    const { client, calls } = clientWith([afterASearch, ok], { retries: 2 });
+    const r = await client.chat("t", say);
+    expect(r.message).not.toBeNull();
+    expect(r.retries).toBe(1);
+    expect(calls()).toBe(2);
+  });
+
+  it("never retries once a tool that changes something has started, so nothing is done twice", async () => {
+    const unnamed = () =>
+      reply([
+        { type: "start", messageId: "a1" },
+        { type: "tool-output-available", toolCallId: "c9", output: {} },
+        { type: "error", errorText: limited },
+      ]);
+    for (const response of [rateLimitedAfterATool, unnamed]) {
+      const { client, calls } = clientWith([response, ok], { retries: 2 });
+      expect((await client.chat("t", say)).retries).toBeUndefined();
+      expect(calls()).toBe(1);
+    }
   });
 
   it("never retries once a tool has run, so nothing is done twice", async () => {

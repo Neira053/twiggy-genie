@@ -8,6 +8,11 @@ on:
       base_url:
         description: "Twiggy URL to evaluate, e.g. https://your-app.vercel.app"
         required: true
+      check:
+        description: "What to run: the sample intents, or a refund conversation (scripts/eval/support-check.ts)"
+        type: choice
+        options: [intents, refund conversation]
+        default: intents
       ids:
         description: "Intent ids, e.g. 1-25 (blank runs all 40)"
         required: false
@@ -38,6 +43,7 @@ jobs:
 
       # Inputs go through env, not straight into the script, so they can't inject shell.
       - name: Run the sample intents end to end
+        if: inputs.check != 'refund conversation'
         run: npm run eval -- --base-url "$BASE_URL" --ids "$IDS" --concurrency "$CONCURRENCY" --turn-gap "$TURN_GAP"
         env:
           BASE_URL: ${{ inputs.base_url }}
@@ -45,8 +51,15 @@ jobs:
           CONCURRENCY: ${{ inputs.concurrency }}
           TURN_GAP: ${{ inputs.turn_gap }}
 
+      - name: Run a refund conversation end to end
+        if: inputs.check == 'refund conversation'
+        run: npx tsx scripts/eval/support-check.ts --base-url "$BASE_URL" --turn-gap "$TURN_GAP"
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          TURN_GAP: ${{ inputs.turn_gap }}
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.check != 'refund conversation'
         with:
           name: eval-results
           path: evals/

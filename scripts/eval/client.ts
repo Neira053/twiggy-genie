@@ -40,11 +40,23 @@ export type PaceOptions = {
 
 const RATE_LIMIT_OR_OVERLOAD = /RATE_LIMITED|MODEL_BUSY|too many requests|high demand|overloaded|\bHTTP (429|503)\b/i;
 
-/** Thrown by readReply; says whether Genie had started a tool, which makes a retry unsafe. */
+/**
+ * The tools that only read (readOnlyHint on the MCP server; the MCP e2e test keeps the two
+ * in step). A turn that failed after only these can be retried: nothing would happen twice.
+ */
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "search_restaurants",
+  "get_menu",
+  "view_cart",
+  "track_order",
+  "view_tickets",
+]);
+
+/** Thrown by readReply; says whether Genie had started a tool that changes something, which makes a retry unsafe. */
 export class ReplyError extends Error {
   constructor(
     message: string,
-    readonly toolStarted: boolean,
+    readonly changeStarted: boolean,
   ) {
     super(message);
   }
@@ -95,29 +107,36 @@ export class TwiggyClient {
     return ((await res.json()) as { token: string }).token;
   }
 
+  /** Any other REST call, for scripted setups like support-check.ts. */
+  get = <T>(path: string, token: string) => this.json<T>(path, token);
+  post = <T>(path: string, token: string, body: unknown = {}) =>
+    this.json<T>(path, token, { method: "POST", body: JSON.stringify(body) });
+
   profile = (token: string) => this.json<Profile>("/api/me", token);
   cart = (token: string) => this.json<CartOutput>("/api/cart", token);
   orders = async (token: string) => (await this.json<{ orders: OrderOutput[] }>("/api/orders", token)).orders;
 
   /**
    * One Genie turn. Never throws: a failed turn comes back with `error` set. A rate
-   * limit or overload that hit before any tool ran is retried (nothing changed yet);
-   * once a tool has run, a retry could repeat it, so the failure stands.
+   * limit or overload that hit before any tool changed anything is retried (only reads,
+   * if anything, had run); once a tool that changes something has started, a retry
+   * could repeat it, so the failure stands.
    */
   async chat(token: string, messages: UIMessage[]): Promise<ChatReply> {
     for (let attempt = 0; ; attempt++) {
       await this.waitForTurn();
       const reply = await this.chatOnce(token, messages);
-      const retryable = reply.message === null && !reply.toolStarted && RATE_LIMIT_OR_OVERLOAD.test(reply.error ?? "");
+      const retryable =
+        reply.message === null && !reply.changeStarted && RATE_LIMIT_OR_OVERLOAD.test(reply.error ?? "");
       if (!retryable || attempt >= this.pace.retries) {
-        const { toolStarted: _toolStarted, ...rest } = reply;
+        const { changeStarted: _changeStarted, ...rest } = reply;
         return attempt > 0 ? { ...rest, retries: attempt } : rest;
       }
       await this.pace.sleep(this.pace.retryWaitMs);
     }
   }
 
-  private async chatOnce(token: string, messages: UIMessage[]): Promise<ChatReply & { toolStarted?: boolean }> {
+  private async chatOnce(token: string, messages: UIMessage[]): Promise<ChatReply & { changeStarted?: boolean }> {
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
     try {
@@ -136,8 +155,8 @@ export class TwiggyClient {
         message: null,
         latencyMs: elapsed(),
         error: err instanceof Error ? err.message : String(err),
-        // Unknown failures count as "a tool may have run", so they are never retried.
-        toolStarted: err instanceof ReplyError ? err.toolStarted : true,
+        // Unknown failures count as "something may have changed", so they are never retried.
+        changeStarted: err instanceof ReplyError ? err.changeStarted : true,
       };
     }
   }
@@ -146,20 +165,31 @@ export class TwiggyClient {
 /** Turns an AI SDK UI message stream (server-sent events) into the finished assistant message. */
 export async function readReply(body: ReadableStream<Uint8Array>): Promise<UIMessage<{ usage?: GenieUsage }>> {
   let streamError: string | undefined;
-  let toolStarted = false;
+  let changeStarted = false;
+  const named = new Set<string>();
   const chunks = parseJsonEventStream({ stream: body, schema: uiMessageChunkSchema }).pipeThrough(
     new TransformStream({
       transform(result, controller) {
         if (!result.success) return controller.error(result.error);
-        if (result.value.type === "error") streamError = result.value.errorText;
-        if (result.value.type.startsWith("tool-")) toolStarted = true;
-        controller.enqueue(result.value);
+        const chunk = result.value;
+        if (chunk.type === "error") streamError = chunk.errorText;
+        // A tool call is named in its first chunk. Anything but a known read, or a chunk for a
+        // call never named, counts as a change.
+        if (chunk.type.startsWith("tool-")) {
+          if ("toolName" in chunk) {
+            named.add(chunk.toolCallId);
+            if (!READ_ONLY_TOOLS.has(chunk.toolName)) changeStarted = true;
+          } else if (!("toolCallId" in chunk) || !named.has(chunk.toolCallId)) {
+            changeStarted = true;
+          }
+        }
+        controller.enqueue(chunk);
       },
     }),
   );
   let message: UIMessage<{ usage?: GenieUsage }> | undefined;
   for await (const m of readUIMessageStream<UIMessage<{ usage?: GenieUsage }>>({ stream: chunks })) message = m;
-  if (streamError) throw new ReplyError(`stream error: ${streamError}`, toolStarted);
-  if (!message) throw new ReplyError("empty reply", toolStarted);
+  if (streamError) throw new ReplyError(`stream error: ${streamError}`, changeStarted);
+  if (!message) throw new ReplyError("empty reply", changeStarted);
   return message;
 }
