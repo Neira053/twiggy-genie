@@ -19,6 +19,8 @@ export type Turn = {
   latencyMs: number;
   usage: GenieUsage | null;
   error?: string;
+  /** Retries after a rate limit or overload that hit before any tool ran. */
+  retries?: number;
 };
 
 export function toolCallsOf(message: UIMessage): ToolCall[] {

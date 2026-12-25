@@ -5,6 +5,8 @@
  *
  *   npm run eval -- --base-url https://your-app.vercel.app
  *   npm run eval -- --base-url http://localhost:3000 --ids 1-25 --concurrency 2
+ *   (free model tiers: add --concurrency 1 --turn-gap 5; rate-limited turns are retried
+ *   up to --retries times, but only when no tool had run yet)
  *
  * Each intent gets a fresh user from POST /api/eval/token (the brief's contract),
  * talks to Genie over POST /api/chat with that user's token, and a simulated user
@@ -25,6 +27,9 @@ const { values: args } = parseArgs({
     "base-url": { type: "string", default: process.env.EVAL_BASE_URL ?? "http://localhost:3000" },
     ids: { type: "string" },
     concurrency: { type: "string", default: "4" },
+    // For free model tiers: seconds between Genie turns, and retries after a rate limit.
+    "turn-gap": { type: "string", default: "0" },
+    retries: { type: "string", default: "2" },
     out: { type: "string", default: "evals" },
   },
 });
@@ -62,7 +67,12 @@ async function main() {
   if (!intents.length) throw new Error("No intents selected.");
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error("--concurrency must be a positive integer.");
 
-  const client = new TwiggyClient(baseUrl);
+  const turnGapSeconds = Number(args["turn-gap"]);
+  const retries = Number(args.retries);
+  if (!(turnGapSeconds >= 0)) throw new Error("--turn-gap must be a number of seconds, 0 or more.");
+  if (!Number.isInteger(retries) || retries < 0) throw new Error("--retries must be a whole number, 0 or more.");
+
+  const client = new TwiggyClient(baseUrl, fetch, { turnGapMs: turnGapSeconds * 1000, retries });
   const catalog = new Catalog();
   const startedAt = new Date().toISOString();
   const started = performance.now();

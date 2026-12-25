@@ -105,7 +105,10 @@ The chat UI components come from Vercel's AI Elements and shadcn/ui (Apache-2.0)
 ```bash
 npm run eval -- --base-url https://your-app.vercel.app          # all 40, 4 at a time
 npm run eval -- --base-url http://localhost:3000 --ids 1-25     # a local app with AI_GATEWAY_API_KEY set
+npm run eval -- --base-url https://your-app.vercel.app --ids 1-25 --concurrency 1 --turn-gap 5   # a free model tier
 ```
+
+On a free model tier, `--turn-gap` spaces Genie turns out, and a turn that hits a rate limit or overload is retried (`--retries`, default 2), but only if Genie hadn't run a tool yet; after that a retry could repeat a cart change, so the failure stands. Retries are recorded in the transcript.
 
 Or with nothing installed: **Actions → Evals → Run workflow** on GitHub, paste the live URL. The report appears in the job summary, and `results.md` / `results.json` (with every transcript) are attached as the `eval-results` artifact. Locally they are written to `evals/`.
 
@@ -166,7 +169,7 @@ E2E_BASE_URL=http://localhost:3000 npm run test:e2e  # black-box REST + MCP test
 | `tests/rules.test.ts`       | 26    | Diet rules, allergen mapping, injection filter (all 8 poisoned descriptions caught, 0 false positives), ETA, simulator, search text, ids, dish photos and sketches                          |
 | `tests/commerce.test.ts`    | 40    | The service layer against a real Postgres test DB (wiped and rebuilt from migrations each run), including order history                                                                     |
 | `tests/genie.test.ts`       | 66    | Genie: the yes-gate on hand-built conversations, full agent turns with a scripted model against the real MCP route, `/api/chat` auth and limits, chat UI logic, model choice, order history |
-| `tests/eval.test.ts`        | 22    | The eval harness: judge, simulated user, report maths, and whole intents through the real routes with a scripted model                                                                      |
+| `tests/eval.test.ts`        | 26    | The eval harness: judge, simulated user, report maths, retries on a free model tier, and whole intents through the real routes with a scripted model                                        |
 | `tests/e2e/api.e2e.test.ts` | 73    | REST API and web routes as a black box: contract, auth, validation, guardrails, concurrency, isolation, edge cases                                                                          |
 | `tests/e2e/mcp.e2e.test.ts` | 15    | The MCP server through real MCP clients (SDK v2 and the 2025-era SDK v1)                                                                                                                    |
 

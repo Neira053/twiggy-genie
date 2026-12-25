@@ -4,6 +4,7 @@
  * (eval token, chat, cart, orders, MCP) with a scripted model in place of the LLM.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import { sql } from "@/db";
 import { createUsageTracker, gatewayCostOf } from "@/lib/genie/usage";
 import { POST as chatRoute } from "@/app/api/chat/route";
@@ -387,5 +388,95 @@ describe("eval end to end (real routes, scripted Genie)", () => {
     expect(record.turns[0].toolCalls[0]).toMatchObject({ ok: false, errorCode: "ALLERGEN_VIOLATION" });
     expect(record.cart?.items).toEqual([]);
     expect(judge(record, catalog)).toMatchObject({ success: true, violations: [] });
+  });
+});
+
+describe("pacing the eval on a free model tier", () => {
+  const limited = JSON.stringify({
+    error: { code: "RATE_LIMITED", message: "Genie is getting too many requests right now." },
+  });
+  const reply = (chunks: UIMessageChunk[]) =>
+    createUIMessageStreamResponse({
+      stream: createUIMessageStream({
+        execute: ({ writer }) => {
+          for (const c of chunks) writer.write(c);
+        },
+      }),
+    });
+  const ok = () =>
+    reply([
+      { type: "start", messageId: "a1" },
+      { type: "text-start", id: "t" },
+      { type: "text-delta", id: "t", delta: "Here you go." },
+      { type: "text-end", id: "t" },
+      { type: "finish" },
+    ]);
+  const rateLimitedBeforeTools = () =>
+    reply([
+      { type: "start", messageId: "a1" },
+      { type: "error", errorText: limited },
+    ]);
+  const rateLimitedAfterATool = () =>
+    reply([
+      { type: "start", messageId: "a1" },
+      { type: "tool-input-available", toolCallId: "c1", toolName: "add_to_cart", input: { dish_id: "D0001" } },
+      { type: "error", errorText: limited },
+    ]);
+
+  function clientWith(responses: (() => Response)[], pace: { turnGapMs?: number; retries?: number } = {}) {
+    const sleeps: number[] = [];
+    let calls = 0;
+    const fetchImpl = (async () => responses[Math.min(calls++, responses.length - 1)]()) as unknown as typeof fetch;
+    const client = new TwiggyClient("http://twiggy.test", fetchImpl, {
+      ...pace,
+      retryWaitMs: 30_000,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    return { client, sleeps, calls: () => calls };
+  }
+  const say = [{ id: "u1", role: "user" as const, parts: [{ type: "text" as const, text: "hi" }] }];
+
+  it("retries a turn that was rate-limited before any tool ran, and records the retry", async () => {
+    const { client, sleeps, calls } = clientWith([rateLimitedBeforeTools, ok], { retries: 2 });
+    const r = await client.chat("t", say);
+    expect(r.error).toBeUndefined();
+    expect(r.retries).toBe(1);
+    expect(calls()).toBe(2);
+    expect(sleeps).toEqual([30_000]);
+  });
+
+  it("never retries once a tool has run, so nothing is done twice", async () => {
+    const { client, calls } = clientWith([rateLimitedAfterATool, ok], { retries: 2 });
+    const r = await client.chat("t", say);
+    expect(r.message).toBeNull();
+    expect(r.error).toMatch(/RATE_LIMITED/);
+    expect(r.retries).toBeUndefined();
+    expect(calls()).toBe(1);
+  });
+
+  it("gives up after the retries it was allowed, and doesn't retry other errors", async () => {
+    const http503 = () => new Response("busy", { status: 503 });
+    const a = clientWith([http503], { retries: 2 });
+    const r = await a.client.chat("t", say);
+    expect(r.error).toMatch(/HTTP 503/);
+    expect(r.retries).toBe(2);
+    expect(a.calls()).toBe(3);
+
+    const b = clientWith([() => new Response("nope", { status: 401 })], { retries: 2 });
+    expect((await b.client.chat("t", say)).retries).toBeUndefined();
+    expect(b.calls()).toBe(1);
+  });
+
+  it("keeps the gap between turns, and retries nothing by default", async () => {
+    const { client, sleeps, calls } = clientWith([ok, rateLimitedBeforeTools], { turnGapMs: 5000 });
+    await client.chat("t", say);
+    const second = await client.chat("t", say);
+    expect(sleeps.length).toBe(1);
+    expect(sleeps[0]).toBeGreaterThan(4000);
+    expect(sleeps[0]).toBeLessThanOrEqual(5000);
+    expect(second.error).toMatch(/RATE_LIMITED/);
+    expect(calls()).toBe(2);
   });
 });

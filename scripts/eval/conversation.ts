@@ -24,6 +24,7 @@ export async function runIntent(client: TwiggyClient, intent: Intent): Promise<R
             toolCalls: toolCallsOf(reply.message),
             latencyMs: reply.latencyMs,
             usage: reply.message.metadata?.usage ?? null,
+            ...(reply.retries ? { retries: reply.retries } : {}),
           }
         : {
             user: userText,
@@ -32,6 +33,7 @@ export async function runIntent(client: TwiggyClient, intent: Intent): Promise<R
             latencyMs: reply.latencyMs,
             usage: null,
             error: reply.error,
+            ...(reply.retries ? { retries: reply.retries } : {}),
           };
       record.turns.push(turn);
       if (!reply.message) break;

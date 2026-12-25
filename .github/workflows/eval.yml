@@ -16,6 +16,10 @@ on:
         description: "Intents run at the same time"
         required: false
         default: "4"
+      turn_gap:
+        description: "Seconds between Genie turns (free model tiers: 5)"
+        required: false
+        default: "0"
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,11 +38,12 @@ jobs:
 
       # Inputs go through env, not straight into the script, so they can't inject shell.
       - name: Run the sample intents end to end
-        run: npm run eval -- --base-url "$BASE_URL" --ids "$IDS" --concurrency "$CONCURRENCY"
+        run: npm run eval -- --base-url "$BASE_URL" --ids "$IDS" --concurrency "$CONCURRENCY" --turn-gap "$TURN_GAP"
         env:
           BASE_URL: ${{ inputs.base_url }}
           IDS: ${{ inputs.ids }}
           CONCURRENCY: ${{ inputs.concurrency }}
+          TURN_GAP: ${{ inputs.turn_gap }}
 
       - uses: actions/upload-artifact@v4
         if: always()
