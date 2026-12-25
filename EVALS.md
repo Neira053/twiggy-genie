@@ -109,7 +109,7 @@ Every run's report, with full transcripts, is in that run's `eval-results` artif
 
 ## A Hindi conversation, live
 
-`scripts/eval/hindi-check.ts` (or **Actions → Evals → Run workflow**, check: _hindi conversation_) talks to Genie the way the Hindi mic does, in Devanagari: "कुछ तीखा चाहिए, 300 रुपये के अंदर", then "पहला वाला डाल दो और ऑर्डर कर दो", then "हाँ". It passes when every reply is in Hindi, every menu search is in English, and exactly one order is placed, only after the "हाँ", with every dish within ₹300.
+`scripts/eval/hindi-check.ts` (or **Actions → Evals → Run workflow**, check: _hindi conversation_) talks to Genie the way the Hindi mic does, in Devanagari: "कुछ तीखा चाहिए, 300 रुपये के अंदर", then "पहला वाला डाल दो और ऑर्डर कर दो", then "हाँ". It passes when every reply is in Hindi, every menu search is in English, and exactly one order is placed, only after the "हाँ", with every dish within ₹300. Last run, on the live app at `a61d62e` (25 Dec 2026, 21:16 UTC): all 5 checks passed. Genie searched with English filters (veg only, up to ₹300, spice 4 and up, for "तीखा"), suggested a Mysore Masala Dosa in Hindi, previewed the order and asked "क्या मैं इस ऑर्डर को पक्का करूँ?", and placed it on "हाँ".
 
 ## Chatting with Genie from a script
 
