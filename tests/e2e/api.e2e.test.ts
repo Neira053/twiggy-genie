@@ -3,7 +3,7 @@
  * contract, auth, validation and boundaries, guardrails, concurrency, isolation.
  */
 import { describe, expect, it } from "vitest";
-import { api, evalToken, sessionCookie } from "./client";
+import { api, BASE_URL, evalToken, sessionCookie } from "./client";
 
 const VEG_BLR = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 };
 
@@ -394,6 +394,35 @@ describe("F. Orders", () => {
     expect(cancelled.body.cancel_reason).toBe("changed my mind");
     expect((await api(`/api/orders/${order.order_id}`, { token })).body.cancel_reason).toBe("changed my mind");
     expect((await api(`/api/orders/${order.order_id}/cancel`, { token, method: "POST" })).status).toBe(409);
+  });
+
+  it("streams live tracking over SSE, to the order's owner only", async () => {
+    const token = await evalToken(VEG_BLR);
+    await cartWith(token);
+    const { confirmation_id } = (await api("/api/orders/preview", { token, method: "POST" })).body;
+    const order = (await api("/api/orders", { token, json: { confirmation_id } })).body;
+    const events = `/api/orders/${order.order_id}/events`;
+    expect((await api(events)).status).toBe(401);
+    expect((await api(events, { token: await evalToken(VEG_BLR) })).status).toBe(404);
+
+    // A live order: the stream opens with its current status and stays open.
+    const leave = new AbortController();
+    const res = await fetch(BASE_URL + events, { headers: { authorization: `Bearer ${token}` }, signal: leave.signal });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/event-stream/);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let opening = "";
+    while (!/event: status\ndata: .*\n\n/.test(opening)) opening += decoder.decode((await reader.read()).value);
+    leave.abort();
+    expect(opening).toMatch(/^retry: \d+/);
+    expect(opening).toMatch(/"status":"(PLACED|ACCEPTED)"/);
+
+    // Cancelled: the stream says so, sends `end` and closes by itself.
+    await api(`/api/orders/${order.order_id}/cancel`, { token, method: "POST" });
+    const body = await (await fetch(BASE_URL + events, { headers: { authorization: `Bearer ${token}` } })).text();
+    expect(body).toMatch(/event: status\ndata: .*"status":"CANCELLED"/);
+    expect(body).toMatch(/event: end\ndata: \{"status":"CANCELLED"\}/);
   });
 });
 

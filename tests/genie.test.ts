@@ -22,7 +22,9 @@ import {
   genieModelRoute,
   genieProviderOptions,
 } from "@/lib/genie/model";
-import { awaitingConfirmation, chatErrorText, replyText } from "@/components/genie/chat-state";
+import { awaitingConfirmation, chatErrorText, placedOrderId, replyText } from "@/components/genie/chat-state";
+import { appendUpdate, updateText } from "@/components/genie/live-tracking";
+import type { OrderOutput } from "@/lib/commerce/schemas";
 import { speakableText, voiceErrorText } from "@/components/genie/voice";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
@@ -706,5 +708,54 @@ describe("voice ordering", () => {
       ],
     } as unknown as UIMessage;
     expect(replyText(reply)).toBe("Looking now. Want the dosa?");
+  });
+});
+
+describe("live order tracking in the chat", () => {
+  const order = (status: string, extra: Record<string, unknown> = {}) =>
+    ({
+      order_id: "o1",
+      status,
+      restaurant: { restaurant_id: "R001", name: "Chaat Hub 1" },
+      minutes_remaining: 12,
+      cancel_reason: null,
+      timeline: [
+        { status: "PLACED", at: "2026-12-25T10:00:00.000Z", reached: true },
+        { status: "ACCEPTED", at: "2026-12-25T10:01:00.000Z", reached: status !== "PLACED" },
+      ],
+      ...extra,
+    }) as unknown as OrderOutput;
+
+  it("adds a line per new step, and ignores a repeat after a reconnect", () => {
+    const one = appendUpdate([], order("PLACED"), "2026-12-25T10:00:05.000Z");
+    expect(one.map((u) => [u.status, u.at])).toEqual([["PLACED", "2026-12-25T10:00:00.000Z"]]);
+    expect(appendUpdate(one, order("PLACED"), "2026-12-25T10:00:40.000Z")).toBe(one);
+    const two = appendUpdate(one, order("ACCEPTED"), "2026-12-25T10:01:02.000Z");
+    expect(two.map((u) => u.status)).toEqual(["PLACED", "ACCEPTED"]);
+    // A step the timeline doesn't list (cancelled) uses the time it arrived.
+    expect(appendUpdate(two, order("CANCELLED"), "2026-12-25T10:01:30.000Z").at(-1)?.at).toBe(
+      "2026-12-25T10:01:30.000Z",
+    );
+  });
+
+  it("says each step in plain words", () => {
+    const say = (status: string, extra = {}) => updateText({ status, at: "", order: order(status, extra) } as never);
+    expect(say("ACCEPTED")).toBe("Chaat Hub 1 accepted your order.");
+    expect(say("OUT_FOR_DELIVERY")).toBe("On its way to you, about 12 min.");
+    expect(say("DELIVERED")).toBe("Delivered. Enjoy your meal!");
+    expect(say("CANCELLED", { cancel_reason: "changed my mind" })).toBe("Cancelled: changed my mind.");
+  });
+
+  it("tracks the order Genie placed last in this chat, and none before one is placed", () => {
+    const placed = (id: string, output: unknown = { order_id: id, status: "PLACED" }) =>
+      ({
+        id: `a-${id}`,
+        role: "assistant",
+        parts: [{ type: "tool-place_order", toolCallId: id, state: "output-available", input: {}, output }],
+      }) as unknown as UIMessage;
+    const refused = placed("x", { isError: true, content: [{ type: "text", text: '{"error":{"code":"X"}}' }] });
+    expect(placedOrderId([])).toBeNull();
+    expect(placedOrderId([refused])).toBeNull();
+    expect(placedOrderId([placed("o1"), placed("o2"), refused])).toBe("o2");
   });
 });

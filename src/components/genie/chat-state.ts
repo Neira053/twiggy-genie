@@ -1,6 +1,6 @@
 import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from "ai";
 import { isAffirmative } from "@/lib/genie/confirmation";
-import { isToolError } from "./tool-output";
+import { isToolError, readableToolOutput } from "./tool-output";
 
 /** The longest message /api/chat accepts; the message box stops there. */
 export const MAX_MESSAGE_CHARS = 2000;
@@ -27,6 +27,19 @@ export function awaitingConfirmation(messages: UIMessage[]): boolean {
     .slice(previewAt + 1)
     .filter((m) => m.role === "user")
     .every((m) => isAffirmative(m.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")));
+}
+
+/** The order Genie placed most recently in this chat, if any: the one to track live. */
+export function placedOrderId(messages: UIMessage[]): string | null {
+  for (const m of [...messages].reverse()) {
+    for (const p of [...m.parts].reverse()) {
+      if (!isToolUIPart(p) || getToolOrDynamicToolName(p) !== "place_order") continue;
+      if (p.state !== "output-available" || isToolError(p.output)) continue;
+      const id = (readableToolOutput(p.output) as { order_id?: unknown } | null)?.order_id;
+      if (typeof id === "string") return id;
+    }
+  }
+  return null;
 }
 
 /** All the words of one reply, for reading it aloud (tool cards are left out). */

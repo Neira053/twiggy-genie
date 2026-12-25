@@ -21,7 +21,15 @@ import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
 import { Note } from "./note";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
-import { awaitingConfirmation, chatErrorText, CUT_SHORT_TEXT, MAX_MESSAGE_CHARS, replyText } from "./chat-state";
+import {
+  awaitingConfirmation,
+  chatErrorText,
+  CUT_SHORT_TEXT,
+  MAX_MESSAGE_CHARS,
+  placedOrderId,
+  replyText,
+} from "./chat-state";
+import { LiveTracking, useOrderUpdates } from "./live-tracking";
 import { useVoice } from "./voice";
 
 const STARTERS = [
@@ -185,7 +193,10 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
   });
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
-  const ticketRefreshKey = useMemo(() => countCartToolResults(messages), [messages]);
+  const cartToolResults = useMemo(() => countCartToolResults(messages), [messages]);
+  // The order placed in this chat streams its progress in; each step also refreshes the ticket.
+  const liveUpdates = useOrderUpdates(useMemo(() => placedOrderId(messages), [messages]));
+  const ticketRefreshKey = cartToolResults + liveUpdates.length;
 
   const conversation = useRef<StickToBottomContext>(null);
 
@@ -230,6 +241,7 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
               ) : (
                 messages.map((m) => <ChatMessage key={m.id} message={m} />)
               )}
+              <LiveTracking updates={liveUpdates} />
               {status === "submitted" && <p className="pl-10 text-sm text-pencil">Genie is thinking...</p>}
               {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
               {!busy && awaitingConfirmation(messages) && (

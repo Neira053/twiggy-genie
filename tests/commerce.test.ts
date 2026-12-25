@@ -3,6 +3,8 @@
  * These are the behaviours the hidden tests will probe through MCP.
  */
 import { afterAll, describe, expect, it } from "vitest";
+import type { OrderOutput } from "@/lib/commerce/schemas";
+import { msUntilNextStep, orderEventStream, sleep } from "@/lib/commerce/order-events";
 import { and, eq, inArray, ne, sql as dsql } from "drizzle-orm";
 import { db, sql } from "@/db";
 import { dishes, orderConfirmations, orders, restaurants, type User } from "@/db/schema";
@@ -530,5 +532,125 @@ describe("order history (the usual, same as last time)", () => {
     const history = await orderHistory(user);
     expect(history.recent).toHaveLength(1);
     expect(history.usual).toBeNull();
+  });
+});
+
+// ---------- Live order tracking (SSE) ----------
+
+describe("live order events", () => {
+  const T0 = Date.parse("2026-12-25T10:00:00Z");
+  const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
+  /** An order whose steps start a minute apart, seen at `now`. */
+  const orderAt = (now: number, cancelled = false): OrderOutput => {
+    const timeline = STEPS.map((status, i) => ({
+      status,
+      at: new Date(T0 + i * 60_000).toISOString(),
+      reached: T0 + i * 60_000 <= now,
+    }));
+    const reached = timeline.filter((s) => s.reached).at(-1)!.status;
+    return {
+      order_id: "o1",
+      status: cancelled ? "CANCELLED" : reached,
+      restaurant: { restaurant_id: "R001", name: "Chaat Hub 1" },
+      items: [],
+      total: 272,
+      delivery_address: "MG Road",
+      placed_at: new Date(T0).toISOString(),
+      eta_minutes: 4,
+      minutes_remaining: 0,
+      estimated_delivery_at: timeline[4].at,
+      timeline,
+      can_cancel: false,
+      cancel_reason: null,
+      simulation_speed: 10,
+    } as OrderOutput;
+  };
+
+  async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
+    return new Response(stream).text();
+  }
+  const events = (body: string) =>
+    [...body.matchAll(/event: (\w+)\ndata: (.*)\n\n/g)].map(([, name, data]) => `${name}:${JSON.parse(data).status}`);
+
+  it("knows when the next step starts", () => {
+    expect(msUntilNextStep(orderAt(T0 + 10_000), T0 + 10_000)).toBe(50_000);
+    expect(msUntilNextStep(orderAt(T0 + 5 * 60_000), T0 + 5 * 60_000)).toBeNull(); // delivered
+  });
+
+  it("sends each step as it starts, then end", async () => {
+    let clock = T0;
+    const waits: number[] = [];
+    const stream = orderEventStream(orderAt(clock), {
+      load: async () => orderAt(clock),
+      now: () => clock,
+      wait: async (ms) => {
+        waits.push(ms);
+        clock += ms;
+      },
+      streamMs: 10 * 60_000,
+      checkEveryMs: 120_000,
+    });
+    const body = await readAll(stream);
+    expect(body.startsWith("retry: ")).toBe(true);
+    expect(events(body)).toEqual([
+      "status:PLACED",
+      "status:ACCEPTED",
+      "status:PREPARING",
+      "status:OUT_FOR_DELIVERY",
+      "status:DELIVERED",
+      "end:DELIVERED",
+    ]);
+    // It sleeps until each step (plus a beat), not in a busy loop.
+    expect(waits).toEqual([60_250, 60_000, 60_000, 60_000]);
+  });
+
+  it("checks every few seconds, so a cancellation shows up quickly", async () => {
+    let clock = T0;
+    let reads = 0;
+    const stream = orderEventStream(orderAt(clock), {
+      load: async () => orderAt(clock, ++reads === 2),
+      now: () => clock,
+      wait: async (ms) => {
+        clock += ms;
+      },
+      checkEveryMs: 5_000,
+    });
+    expect(events(await readAll(stream))).toEqual(["status:PLACED", "status:CANCELLED", "end:CANCELLED"]);
+    expect(clock - T0).toBe(10_000);
+  });
+
+  it("closes after its time without `end`, so the browser reconnects", async () => {
+    let clock = T0;
+    const body = await readAll(
+      orderEventStream(orderAt(clock), {
+        load: async () => orderAt(T0), // stuck at PLACED
+        now: () => clock,
+        wait: async (ms) => {
+          clock += ms;
+        },
+        streamMs: 12_000,
+        checkEveryMs: 5_000,
+      }),
+    );
+    expect(events(body)).toEqual(["status:PLACED"]);
+    expect(body).toContain(": still here");
+  });
+
+  it("stops when the browser leaves", async () => {
+    const leave = new AbortController();
+    let reads = 0;
+    const stream = orderEventStream(orderAt(T0), {
+      load: async () => {
+        reads++;
+        return orderAt(T0);
+      },
+      signal: leave.signal,
+      wait: (ms, signal) => {
+        leave.abort();
+        return sleep(ms, signal);
+      },
+    });
+    expect(events(await readAll(stream))).toEqual(["status:PLACED"]);
+    expect(reads).toBe(0);
   });
 });
