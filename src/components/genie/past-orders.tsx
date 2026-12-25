@@ -2,6 +2,7 @@
 
 import { RotateCcwIcon } from "lucide-react";
 import type { OrderOutput } from "@/lib/commerce/schemas";
+import { buttonVariants } from "@/components/ui/button";
 import { useChatActions } from "./chat-actions";
 import { rupees } from "./format";
 import { hasItems, type Ticket } from "./order-ticket";
@@ -40,7 +41,7 @@ export function PastOrders({ ticket }: { ticket: Ticket }) {
       </h2>
       <ul className="space-y-2">
         {past.slice(0, 5).map((order) => (
-          <li key={order.order_id} className="rounded-lg bg-paper/70 px-3 py-2.5 text-sm">
+          <li key={order.order_id} className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-medium">{order.restaurant.name}</span>
               <span className="shrink-0 text-xs text-pencil">
@@ -56,7 +57,7 @@ export function PastOrders({ ticket }: { ticket: Ticket }) {
                   disabled={chat.busy}
                   onClick={() => chat.send(reorderText(order))}
                   aria-label={`Reorder from ${order.restaurant.name}, ${shortDate(order.placed_at)}`}
-                  className="inline-flex items-center gap-1 rounded-full bg-paper px-3 py-1 text-xs font-semibold text-sage-ink ring-1 ring-line hover:bg-sage-soft focus-visible:ring-2 focus-visible:ring-sage-ink focus-visible:outline-none disabled:opacity-60"
+                  className={buttonVariants({ size: "sm" })}
                 >
                   <RotateCcwIcon className="size-3" aria-hidden /> Reorder
                 </button>

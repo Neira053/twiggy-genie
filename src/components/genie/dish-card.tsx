@@ -1,6 +1,8 @@
 "use client";
 
 import { FlameIcon, PlusIcon, StarIcon } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useChatActions } from "./chat-actions";
 import { DietMark } from "./diet-mark";
 import { DishThumb } from "./dish-thumb";
@@ -17,13 +19,25 @@ export type DishCardData = {
   allergens?: string[];
 };
 
+/** The star and the spice flames share one look: yellow, with a gold edge. */
+const ICON = "size-3.5 fill-honey text-honey-deep";
+
 function Spice({ level }: { level: number }) {
   if (level === 0) return null;
   return (
-    <span className="inline-flex text-rose-ink" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
+    <span className="inline-flex" aria-label={`Spice ${level} of 5`} title={`Spice ${level} of 5`}>
       {Array.from({ length: level }, (_, i) => (
-        <FlameIcon key={i} className="size-3" aria-hidden />
+        <FlameIcon key={i} className={ICON} aria-hidden />
       ))}
+    </span>
+  );
+}
+
+/** A rating, the same everywhere: a yellow star and the number in navy. */
+export function Rating({ value }: { value: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 font-medium text-ink">
+      <StarIcon className={ICON} aria-hidden /> {value.toFixed(1)}
     </span>
   );
 }
@@ -60,9 +74,7 @@ export function DishCard({
         <h4 className="font-display text-base leading-snug font-semibold">{dish.name}</h4>
         <p className="font-medium tabular-nums">{rupees(dish.price)}</p>
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-pencil">
-          <span className="inline-flex items-center gap-0.5 font-medium text-sage-ink">
-            <StarIcon className="size-3 fill-current" aria-hidden /> {dish.rating.toFixed(1)}
-          </span>
+          <Rating value={dish.rating} />
           <Spice level={dish.spice} />
           {dish.eta !== undefined && <span className="tabular-nums">{dish.eta} min</span>}
         </p>
@@ -76,7 +88,7 @@ export function DishCard({
             disabled={chat.busy}
             onClick={() => chat.send(`Add 1 × ${dish.name} from ${restaurant}`)}
             aria-label={`Add ${dish.name} to cart`}
-            className="absolute inset-x-2.5 bottom-0 inline-flex items-center justify-center gap-1 rounded-lg bg-paper py-1.5 text-sm font-bold text-sage-ink shadow-sm ring-1 ring-line transition-colors hover:bg-sage-soft focus-visible:ring-2 focus-visible:ring-sage-ink focus-visible:outline-none disabled:opacity-60"
+            className={cn(buttonVariants({ size: "sm" }), "absolute inset-x-2.5 bottom-0 shadow-sm")}
           >
             <PlusIcon className="size-3.5" aria-hidden /> Add
           </button>

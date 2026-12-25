@@ -22,12 +22,12 @@ export default function CreditsPage() {
       </header>
       <section className="space-y-2">
         <h1 className="text-3xl font-bold">Photo credits</h1>
-        <p className="max-w-[60ch] text-moss">
+        <p className="max-w-[60ch] text-pencil">
           Dish photos come from Wikimedia Commons under free licenses. Each shows a typical plate of the dish, not a
           particular restaurant&apos;s. Thank you to everyone who shared them.
         </p>
       </section>
-      <ul className="divide-y divide-ink/10 rounded-xl bg-card px-4 text-sm text-ink">
+      <ul className="divide-y divide-line rounded-xl border border-line bg-card px-4 text-sm text-ink shadow-sm">
         {photos.map((p) => (
           <li key={p.dish} className="flex items-center gap-3 py-2.5">
             <Image
@@ -37,7 +37,7 @@ export default function CreditsPage() {
               height={44}
               unoptimized
               loading="lazy"
-              className="size-11 shrink-0 rounded-lg bg-sage-soft object-cover"
+              className="size-11 shrink-0 rounded-lg bg-honey-soft object-cover"
             />
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{p.dish}</span>

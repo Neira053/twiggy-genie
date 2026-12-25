@@ -1,7 +1,9 @@
 /* Twiggy Genie design tokens.
-   The screen is sage green with faded food sketches; your order sits on a pink panel.
-   Text on sage is dark (ink 6.3:1, moss 4.9:1) and every "-ink" shade passes WCAG AA on white.
-   Layout and components use the standard shadcn/ui variable names, mapped below. */
+   Four colours, one job each: cream is the page, yellow is everything you press (and
+   your order panel), navy is the text (and your messages), white is every card and
+   Genie's replies. Three tints derive from them: pencil (secondary text, 5.2:1 or more
+   on every surface), line (hairlines) and honey-soft (heads-up notes).
+   Components use the standard shadcn/ui variable names, mapped below. */
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -14,17 +16,16 @@
   --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, sans-serif;
 
   /* Brand palette */
-  --color-paper: var(--paper);
+  --color-cream: var(--cream);
+  --color-honey: var(--honey);
+  --color-honey-strong: var(--honey-strong);
+  --color-honey-deep: var(--honey-deep);
+  --color-honey-soft: var(--honey-soft);
   --color-ink: var(--ink);
+  --color-paper: var(--paper);
   --color-pencil: var(--pencil);
   --color-line: var(--line);
-  --color-sage: var(--sage);
-  --color-sage-soft: var(--sage-soft);
-  --color-sage-ink: var(--sage-ink);
-  --color-moss: var(--moss);
-  --color-rose: var(--rose);
-  --color-rose-soft: var(--rose-soft);
-  --color-rose-ink: var(--rose-ink);
+  --color-line-strong: var(--line-strong);
   --color-veg: var(--veg);
   --color-nonveg: var(--nonveg);
 
@@ -56,38 +57,37 @@
 :root {
   --radius: 0.75rem;
 
-  --sage: #9caf88; /* the screen */
-  --sage-soft: #eef2e9; /* light green fills on white: "done", confirmed */
-  --sage-ink: #4a5e3f; /* green text and buttons on white */
-  --moss: #2c3d24; /* secondary text on sage */
-  --rose: #f6c4d6; /* the order panel, your messages */
-  --rose-soft: #fde8ef; /* light pink fills: refusals, budget notes */
-  --rose-ink: #94284f; /* deep pink: stamps, the send button */
-  --paper: #ffffff; /* cards and the ticket */
-  --ink: #1d2a22; /* text on paper and pink */
-  --pencil: #5a675f; /* secondary text on paper */
-  --line: #e1e7e3; /* hairlines on paper */
-  --veg: #1e8e3e; /* Indian veg mark */
+  --cream: #fcfaf8; /* the page */
+  --honey: #fedb71; /* buttons and the order panel */
+  --honey-strong: #f8cc4c; /* a yellow button under the pointer */
+  --honey-deep: #d9a21b; /* the rating star's outline */
+  --honey-soft: #fff3cc; /* heads-up notes: over budget, can't add */
+  --ink: #140f1f; /* text, your messages, stamps */
+  --paper: #ffffff; /* cards, badges, Genie's replies */
+  --pencil: #5c5766; /* secondary text */
+  --line: #e8e1d6; /* hairlines and card edges */
+  --line-strong: #d9d0c2; /* inputs and outlined buttons */
+  --veg: #1e8e3e; /* Indian veg mark (a food-labelling symbol, kept as is) */
   --nonveg: #8a4b1f; /* Indian non-veg mark */
 
-  --background: var(--sage);
+  --background: var(--cream);
   --foreground: var(--ink);
   --card: var(--paper);
   --card-foreground: var(--ink);
   --popover: var(--paper);
   --popover-foreground: var(--ink);
-  --primary: var(--sage-ink);
-  --primary-foreground: #ffffff;
-  --secondary: var(--rose);
+  --primary: var(--honey);
+  --primary-foreground: var(--ink);
+  --secondary: var(--paper);
   --secondary-foreground: var(--ink);
-  --muted: #f1f5f2;
+  --muted: var(--cream);
   --muted-foreground: var(--pencil);
-  --accent: var(--sage-soft);
-  --accent-foreground: var(--sage-ink);
-  --destructive: var(--rose-ink);
+  --accent: var(--cream);
+  --accent-foreground: var(--ink);
+  --destructive: var(--ink);
   --border: var(--line);
-  --input: #cfd9d2;
-  --ring: var(--rose-ink);
+  --input: var(--line-strong);
+  --ring: var(--ink);
 }
 
 @layer base {

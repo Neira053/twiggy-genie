@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ALLERGENS, DIETS } from "@/lib/diet";
+import { Note } from "./note";
 import { CITIES } from "@/lib/config";
 import type { Profile } from "@/lib/commerce/users";
 import { Wordmark } from "./genie-mark";
@@ -18,7 +19,7 @@ const selectClass =
 
 function ProfileCard({ profile }: { profile: Profile }) {
   const router = useRouter();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -41,13 +42,10 @@ function ProfileCard({ profile }: { profile: Profile }) {
     const moved = res.ok && data?.city !== profile.city && data?.address_line !== form.get("address_line");
     setMessage(
       res.ok
-        ? {
-            ok: true,
-            text: moved
-              ? `Saved. Your delivery address is now ${data.address_line}; change it if you like.`
-              : "Saved. Genie will use this from your next message.",
-          }
-        : { ok: false, text: data?.error?.details?.issues?.[0]?.message ?? data?.error?.message ?? "Couldn't save." },
+        ? moved
+          ? `Saved. Your delivery address is now ${data.address_line}; change it if you like.`
+          : "Saved. Genie will use this from your next message."
+        : (data?.error?.details?.issues?.[0]?.message ?? data?.error?.message ?? "Couldn't save."),
     );
     setPending(false);
     if (res.ok) router.refresh(); // the form re-renders with what the server saved
@@ -111,14 +109,18 @@ function ProfileCard({ profile }: { profile: Profile }) {
                     name="allergens"
                     value={a}
                     defaultChecked={profile.allergens.includes(a)}
-                    className="accent-sage-ink"
+                    className="accent-ink"
                   />
                   {a.replace("_", " ")}
                 </label>
               ))}
             </div>
           </fieldset>
-          {message && <p className={`text-sm ${message.ok ? "text-sage-ink" : "text-destructive"}`}>{message.text}</p>}
+          {message && (
+            <Note role="status" className="text-sm">
+              {message}
+            </Note>
+          )}
           <Button type="submit" disabled={pending}>
             {pending ? "Saving..." : "Save"}
           </Button>
@@ -152,9 +154,7 @@ function McpCard({ mcpUrl }: { mcpUrl: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Button variant="outline" onClick={createToken}>
-          {token ? "Create a new token" : "Create token"}
-        </Button>
+        <Button onClick={createToken}>{token ? "Create a new token" : "Create token"}</Button>
         {token && (
           <>
             <p className="text-sm text-muted-foreground">Copy it now; it won&apos;t be shown again.</p>

@@ -20,7 +20,7 @@ function ToolCall({ part }: { part: ToolPart }) {
   return (
     <div className="space-y-1.5">
       {!done && part.state !== "output-error" && (
-        <p className="flex items-center gap-1.5 text-xs text-moss">
+        <p className="flex items-center gap-1.5 text-xs text-pencil">
           <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden /> {TOOL_ACTIVITY[name] ?? name}
         </p>
       )}
@@ -49,7 +49,7 @@ export function ChatMessage({ message }: { message: UIMessage }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
     return (
-      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-rose px-4 py-2.5 break-words whitespace-pre-wrap text-ink">
+      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-ink px-4 py-2.5 break-words whitespace-pre-wrap text-paper">
         {text}
       </div>
     );
@@ -61,7 +61,16 @@ export function ChatMessage({ message }: { message: UIMessage }) {
       <div className="min-w-0 flex-1 space-y-3">
         {message.parts.map((part, i) => {
           const key = `${message.id}-${i}`;
-          if (part.type === "text") return <MessageResponse key={key}>{part.text}</MessageResponse>;
+          if (part.type === "text" && part.text.trim())
+            return (
+              // Genie's words get a bubble of their own: white, where yours are navy.
+              <div
+                key={key}
+                className="w-fit max-w-full rounded-2xl rounded-tl-md border border-line bg-paper px-4 py-2.5 shadow-sm"
+              >
+                <MessageResponse>{part.text}</MessageResponse>
+              </div>
+            );
           if (isToolUIPart(part)) return <ToolCall key={key} part={part} />;
           return null;
         })}

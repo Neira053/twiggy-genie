@@ -10,11 +10,11 @@ import { DishSketch } from "./dish-sketch";
 export function DishThumb({ name, className }: { name: string; className?: string }) {
   const photo = dishPhoto(name);
   const [failed, setFailed] = useState(false);
-  const tile = cn("block shrink-0 overflow-hidden bg-sage-soft", className);
+  const tile = cn("block shrink-0 overflow-hidden bg-honey-soft", className);
 
   if (!photo || failed) {
     return (
-      <span data-dish-thumb="sketch" className={cn(tile, "p-[18%] text-sage-ink")}>
+      <span data-dish-thumb="sketch" className={cn(tile, "p-[18%] text-ink")}>
         <DishSketch name={name} />
       </span>
     );

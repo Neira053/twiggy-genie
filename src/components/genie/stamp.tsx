@@ -1,23 +1,15 @@
 import { cn } from "@/lib/utils";
 
-const TONES = {
-  confirmed: "border-sage-ink text-sage-ink bg-sage-soft/70",
-  delivered: "border-sage-ink text-sage-ink bg-sage-soft/70",
-  cancelled: "border-rose-ink text-rose-ink bg-rose-soft/70",
-  blocked: "border-rose-ink text-rose-ink bg-rose-soft/70",
-} as const;
-
 /**
- * A rubber stamp, the way Indian bills and kitchen tickets get marked.
- * Stamps are always upper case and slightly crooked, like the real thing.
+ * A rubber stamp, the way Indian bills and kitchen tickets get marked. Every stamp
+ * (Placed, Delivered, Cancelled, Not for you) is navy ink; the word says which.
+ * Stamps are upper case and slightly crooked, like the real thing.
  */
 export function Stamp({
-  tone,
   children,
   animate = false,
   className,
 }: {
-  tone: keyof typeof TONES;
   children: string;
   animate?: boolean;
   className?: string;
@@ -25,9 +17,8 @@ export function Stamp({
   return (
     <span
       className={cn(
-        "inline-block -rotate-[8deg] rounded-md border-[3px] border-double px-3 py-1",
+        "inline-block -rotate-[8deg] rounded-md border-[3px] border-double border-ink bg-paper/70 px-3 py-1 text-ink",
         "font-display text-lg font-extrabold uppercase tracking-wider",
-        TONES[tone],
         animate && "stamp-in",
         className,
       )}

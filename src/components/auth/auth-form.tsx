@@ -12,6 +12,7 @@ import { CITIES } from "@/lib/config";
 import { DietMark } from "@/components/genie/diet-mark";
 import { Wordmark } from "@/components/genie/genie-mark";
 import { TicketLine } from "@/components/genie/order-ticket";
+import { Note } from "@/components/genie/note";
 import { Stamp } from "@/components/genie/stamp";
 
 type Mode = "login" | "signup";
@@ -22,9 +23,7 @@ function SampleTicket() {
     <div aria-hidden className="ticket-edge mt-10 max-w-xs space-y-3 rounded-t-lg bg-paper px-5 pt-4 text-sm">
       <div className="flex items-start justify-between gap-3">
         <p className="font-medium">Your order</p>
-        <Stamp tone="confirmed" className="text-xs">
-          Confirmed
-        </Stamp>
+        <Stamp className="text-xs">Confirmed</Stamp>
       </div>
       <TicketLine amount="₹180">
         <DietMark type="veg" />
@@ -86,7 +85,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <section className="flex flex-col gap-6 bg-rose px-6 py-5 text-ink sm:px-10 lg:py-10">
+      <section className="flex flex-col gap-6 bg-honey px-6 py-5 text-ink sm:px-10 lg:py-10">
         <Wordmark />
         <div className="lg:my-auto">
           <h1 className="max-w-[14ch] text-3xl leading-[1.05] font-bold sm:text-5xl">Order food by just asking.</h1>
@@ -100,7 +99,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </div>
       </section>
       <section className="flex items-start justify-center p-4 sm:p-8 lg:items-center">
-        <Card className="w-full max-w-md border-0">
+        <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle className="font-display text-2xl">{isSignup ? "Create your account" : "Welcome back"}</CardTitle>
             <CardDescription>
@@ -157,7 +156,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                       {ALLERGENS.map((a) => (
                         <label key={a} className="flex items-center gap-1.5 text-sm">
-                          <input type="checkbox" name="allergens" value={a} className="accent-sage-ink" />
+                          <input type="checkbox" name="allergens" value={a} className="accent-ink" />
                           {a.replace("_", " ")}
                         </label>
                       ))}
@@ -179,14 +178,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   </div>
                 </>
               )}
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && (
+                <Note role="alert" className="text-sm">
+                  {error}
+                </Note>
+              )}
               <Button type="submit" className="w-full" disabled={pending}>
                 {pending ? "Please wait..." : isSignup ? "Create account" : "Sign in"}
               </Button>
               <p className="text-center text-sm text-muted-foreground">
                 {isSignup ? "Already have an account? " : "New to Twiggy? "}
                 <Link
-                  className="font-medium text-sage-ink underline-offset-4 hover:underline"
+                  className="font-semibold text-ink underline underline-offset-4 hover:decoration-2"
                   href={isSignup ? "/login" : "/signup"}
                 >
                   {isSignup ? "Sign in" : "Create an account"}

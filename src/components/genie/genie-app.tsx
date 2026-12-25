@@ -8,7 +8,8 @@ import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "r
 import type { StickToBottomContext } from "use-stick-to-bottom";
 import { ArrowUpIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Profile } from "@/lib/commerce/users";
 import { cn } from "@/lib/utils";
@@ -18,13 +19,14 @@ import { PastOrders } from "./past-orders";
 import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
+import { Note } from "./note";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
 import { awaitingConfirmation, chatErrorText, CUT_SHORT_TEXT, MAX_MESSAGE_CHARS } from "./chat-state";
 
 const STARTERS = [
-  { text: "Something spicy under ₹300 that arrives in 30 minutes", tone: "bg-paper text-ink" },
-  { text: "A light lunch, nothing fried", tone: "bg-rose text-ink" },
-  { text: "A dessert under ₹150", tone: "bg-sage-ink text-white" },
+  "Something spicy under ₹300 that arrives in 30 minutes",
+  "A light lunch, nothing fried",
+  "A dessert under ₹150",
 ];
 
 const CART_TOOLS = new Set(["add_to_cart", "preview_order", "place_order", "cancel_order"]);
@@ -44,22 +46,26 @@ function ProfileChips({ profile }: { profile: Profile }) {
   return (
     <section aria-label="Your food profile">
       <p className="text-sm">Ordering for {profile.name}</p>
-      <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
-        <li className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 capitalize">
-          <DietMark type={vegLike ? "veg" : "nonveg"} /> {profile.diet}
+      <ul className="mt-2 flex flex-wrap gap-1.5">
+        <li>
+          <Badge className="capitalize">
+            <DietMark type={vegLike ? "veg" : "nonveg"} /> {profile.diet}
+          </Badge>
         </li>
         {allergenNames(profile).map((a) => (
-          <li key={a} className="rounded-full bg-paper px-2.5 py-1 text-rose-ink">
-            No {a}
+          <li key={a}>
+            <Badge>No {a}</Badge>
           </li>
         ))}
-        <li className="rounded-full bg-paper px-2.5 py-1">{profile.city}</li>
+        <li>
+          <Badge>{profile.city}</Badge>
+        </li>
       </ul>
     </section>
   );
 }
 
-/** The pink panel: who you're ordering for and the live ticket. On phones it folds into a top bar. */
+/** The yellow panel: who you're ordering for and the live ticket. On phones it folds into a top bar. */
 function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: number }) {
   const ticket = useTicket(refreshKey);
   const [open, setOpen] = useState(false);
@@ -72,7 +78,7 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
   }
 
   return (
-    <aside className="bg-rose text-ink lg:flex lg:w-[23rem] lg:shrink-0 lg:flex-col" aria-label="Your order">
+    <aside className="bg-honey text-ink lg:flex lg:w-[23rem] lg:shrink-0 lg:flex-col" aria-label="Your order">
       <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6 lg:pt-6 lg:pb-5">
         <Wordmark />
         <button
@@ -80,7 +86,7 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls="order-panel"
-          className="inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1.5 text-sm font-medium lg:hidden"
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "lg:hidden")}
         >
           {ticketSummary(ticket)}
           <ChevronDownIcon className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
@@ -97,13 +103,13 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
         <OrderTicket ticket={ticket} />
         <PastOrders ticket={ticket} />
         <nav className="-ml-3 flex gap-1 lg:mt-auto">
-          <Button asChild variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink">
+          <Button asChild variant="ghost" size="sm">
             <Link href="/settings">Settings</Link>
           </Button>
-          <Button asChild variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink">
+          <Button asChild variant="ghost" size="sm">
             <Link href="/credits">Photo credits</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink" onClick={signOut}>
+          <Button variant="ghost" size="sm" onClick={signOut}>
             Sign out
           </Button>
         </nav>
@@ -122,23 +128,24 @@ function Welcome({
   onPick: (text: string) => void;
 }) {
   const allergens = allergenNames(profile).join(", ");
-  const starters = usual
-    ? [
-        {
-          label: `Your usual: ${usual.name} from ${usual.restaurant_name}`,
-          text: `Order my usual: ${usual.name} from ${usual.restaurant_name}`,
-          tone: "bg-ink text-paper",
-        },
-        ...STARTERS.map((s) => ({ ...s, label: s.text })),
-      ]
-    : STARTERS.map((s) => ({ ...s, label: s.text }));
+  const starters = [
+    ...(usual
+      ? [
+          {
+            label: `Your usual: ${usual.name} from ${usual.restaurant_name}`,
+            text: `Order my usual: ${usual.name} from ${usual.restaurant_name}`,
+          },
+        ]
+      : []),
+    ...STARTERS.map((text) => ({ label: text, text })),
+  ];
   return (
     <div className="flex flex-col items-start gap-6 pt-[6vh]">
       <GenieMark className="size-12" />
       <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-bold sm:text-6xl">
         What are you craving, {profile.name}?
       </h1>
-      <p className="max-w-[50ch] text-moss">
+      <p className="max-w-[50ch] text-pencil">
         Ask the way you&apos;d ask a friend. Genie only picks dishes that fit your {profile.diet} diet
         {allergens && ` and skip ${allergens}`}, and never orders until you say yes.
       </p>
@@ -149,9 +156,8 @@ function Welcome({
               type="button"
               onClick={() => onPick(s.text)}
               className={cn(
-                "rounded-full px-4 py-2 text-left text-sm transition-[filter] hover:brightness-95",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
-                s.tone,
+                buttonVariants({ variant: "outline" }),
+                "h-auto py-2 text-left font-medium whitespace-normal",
               )}
             >
               {s.label}
@@ -218,15 +224,12 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
               ) : (
                 messages.map((m) => <ChatMessage key={m.id} message={m} />)
               )}
-              {status === "submitted" && <p className="pl-10 text-sm text-moss">Genie is thinking...</p>}
+              {status === "submitted" && <p className="pl-10 text-sm text-pencil">Genie is thinking...</p>}
               {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
               {!busy && awaitingConfirmation(messages) && (
                 <div className="flex flex-wrap gap-2 pl-10">
                   <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
-                  <Button
-                    className="border border-ink/25 bg-paper/50 text-ink hover:bg-paper/80"
-                    onClick={() => send("No, I want to change something")}
-                  >
+                  <Button variant="outline" onClick={() => send("No, I want to change something")}>
                     Change something
                   </Button>
                 </div>
@@ -237,7 +240,7 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
 
           <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
             {(error || cutShort) && (
-              <div className="flex items-center justify-between gap-3 rounded-lg bg-rose-soft px-3 py-2 text-sm text-rose-ink">
+              <Note role="alert" className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span>{error ? chatErrorText(error) : CUT_SHORT_TEXT}</span>
                 <Button
                   size="sm"
@@ -249,11 +252,11 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
                 >
                   Try again
                 </Button>
-              </div>
+              </Note>
             )}
             <form
               onSubmit={onSubmit}
-              className="flex items-end gap-2 rounded-2xl bg-paper p-2 text-ink focus-within:ring-2 focus-within:ring-rose"
+              className="flex items-end gap-2 rounded-2xl border border-input bg-paper p-2 text-ink shadow-sm transition-colors focus-within:border-ink"
             >
               <Textarea
                 value={input}
@@ -270,7 +273,6 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="rounded-full"
                   onClick={() => {
                     stoppedByYou.current = true;
                     void stop();
@@ -280,13 +282,7 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
                   <SquareIcon className="size-4" />
                 </Button>
               ) : (
-                <Button
-                  type="submit"
-                  size="icon"
-                  className="rounded-full bg-rose text-ink hover:bg-rose/80 disabled:opacity-60"
-                  disabled={!input.trim()}
-                  aria-label="Send"
-                >
+                <Button type="submit" size="icon" disabled={!input.trim()} aria-label="Send">
                   <ArrowUpIcon className="size-4" />
                 </Button>
               )}

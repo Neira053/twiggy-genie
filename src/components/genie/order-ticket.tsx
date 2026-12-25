@@ -6,6 +6,7 @@ import type { CartOutput, OrderOutput } from "@/lib/commerce/schemas";
 import { cn } from "@/lib/utils";
 import { DietMark } from "./diet-mark";
 import { rupees } from "./format";
+import { Note } from "./note";
 import { Stamp } from "./stamp";
 
 const STEP_LABEL: Record<string, string> = {
@@ -112,12 +113,14 @@ function CartLines({ cart }: { cart: CartOutput }) {
       {(cart.over_default_budget || cart.above_high_value_threshold) && (
         <ul className="space-y-1 text-xs">
           {cart.over_default_budget && (
-            <li className="rounded-md bg-rose-soft px-2 py-1 text-rose-ink">
-              Over your {rupees(cart.default_budget)} budget
+            <li>
+              <Note>Over your {rupees(cart.default_budget)} budget</Note>
             </li>
           )}
           {cart.above_high_value_threshold && (
-            <li className="rounded-md bg-rose-soft px-2 py-1 text-rose-ink">Above ₹2,000: you&apos;ll confirm twice</li>
+            <li>
+              <Note>Above ₹2,000: you&apos;ll confirm twice</Note>
+            </li>
           )}
         </ul>
       )}
@@ -137,12 +140,7 @@ function OrderLines({ order }: { order: OrderOutput }) {
           {!cancelled && !delivered && <p className="text-pencil">About {order.minutes_remaining} min to go</p>}
         </div>
         {/* Keyed by order id: the stamp animates once, when a new order lands. */}
-        <Stamp
-          key={order.order_id}
-          tone={cancelled ? "cancelled" : delivered ? "delivered" : "confirmed"}
-          animate
-          className="shrink-0 text-sm"
-        >
+        <Stamp key={order.order_id} animate className="shrink-0 text-sm">
           {cancelled ? "Cancelled" : delivered ? "Delivered" : "Confirmed"}
         </Stamp>
       </div>
@@ -153,7 +151,7 @@ function OrderLines({ order }: { order: OrderOutput }) {
               <span
                 className={cn(
                   "flex size-4 items-center justify-center rounded-full border",
-                  step.reached ? "border-sage-ink bg-sage-soft text-sage-ink" : "border-line",
+                  step.reached ? "border-ink bg-honey text-ink" : "border-line-strong",
                 )}
               >
                 {step.reached && <CheckIcon className="size-3" aria-hidden />}

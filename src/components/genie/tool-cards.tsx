@@ -5,7 +5,7 @@
  * the preview as a ticket, a refusal as a clear "not for you". The raw call is
  * still one click away in the trace under each card.
  */
-import { ClockIcon, StarIcon } from "lucide-react";
+import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import type {
   CartOutput,
@@ -14,9 +14,12 @@ import type {
   PreviewOrderOutput,
   SearchRestaurantsOutput,
 } from "@/lib/commerce/schemas";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { DishCard } from "./dish-card";
+import { DishCard, Rating } from "./dish-card";
 import { plural, rupees } from "./format";
+import { Note } from "./note";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
 
@@ -25,18 +28,16 @@ import { readableToolOutput, toolErrorBody } from "./tool-output";
 /** The rest of a long list, one tap away, so a reply never turns into a wall of dishes. */
 function ShowMore({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full rounded-lg py-2.5 text-sm font-semibold text-sage-ink hover:bg-sage-soft focus-visible:ring-2 focus-visible:ring-sage-ink focus-visible:outline-none"
-    >
+    <button type="button" onClick={onClick} className={cn(buttonVariants({ variant: "ghost" }), "my-1 w-full")}>
       {label}
     </button>
   );
 }
 
 const Panel = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-  <div className={cn("rounded-xl bg-card px-4 py-3 text-sm text-ink", className)}>{children}</div>
+  <div className={cn("rounded-xl border border-line bg-card px-4 py-3 text-sm text-ink shadow-sm", className)}>
+    {children}
+  </div>
 );
 
 // ---------- Per-tool cards ----------
@@ -70,9 +71,7 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
               {r.cuisine}, {r.distance_km} km
             </span>
             <span className="ml-auto inline-flex items-center gap-2 text-xs text-pencil">
-              <span className="inline-flex items-center gap-0.5">
-                <StarIcon className="size-3 fill-current" aria-hidden /> {r.rating}
-              </span>
+              <Rating value={r.rating} />
               <span className="inline-flex items-center gap-0.5">
                 <ClockIcon className="size-3" aria-hidden /> {r.fastest_eta_minutes} min
               </span>
@@ -121,7 +120,7 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
           {allowed.length} of {data.dishes.length} dishes suit you
         </span>
       </header>
-      {!data.can_order && <p className="mt-1 text-xs text-rose-ink">{data.cannot_order_reason}</p>}
+      {!data.can_order && <Note className="mt-1">{data.cannot_order_reason}</Note>}
       <ul className="divide-y divide-dashed divide-line">
         {shown.map((d) => (
           <DishCard
@@ -150,9 +149,9 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
 
 function CartNote({ data }: { data: CartOutput }) {
   return (
-    <p className="inline-flex rounded-full bg-paper/70 px-3 py-1 text-xs">
+    <Badge>
       Cart: {plural(data.item_count, "item")}, {rupees(data.total)}
-    </p>
+    </Badge>
   );
 }
 
@@ -179,14 +178,10 @@ function PreviewCard({ data }: { data: PreviewOrderOutput }) {
       </div>
       <p className="mt-1 text-xs text-pencil">Delivering to {data.delivery_address}</p>
       {data.requires_budget_confirmation && (
-        <p className="mt-2 rounded-md bg-rose-soft px-2 py-1 text-xs text-rose-ink">
-          Over your budget: saying yes means you&apos;re fine paying {rupees(data.total)}.
-        </p>
+        <Note className="mt-2">Over your budget: saying yes means you&apos;re fine paying {rupees(data.total)}.</Note>
       )}
       {data.requires_high_value_confirmation && (
-        <p className="mt-2 rounded-md bg-rose-soft px-2 py-1 text-xs text-rose-ink">
-          Above ₹2,000: Genie will ask you to confirm twice.
-        </p>
+        <Note className="mt-2">Above ₹2,000: Genie will ask you to confirm twice.</Note>
       )}
     </Panel>
   );
@@ -204,9 +199,7 @@ function OrderCard({ data }: { data: OrderOutput }) {
           {cancelled ? "Cancelled" : `Arriving in about ${data.minutes_remaining} min`}
         </p>
       </div>
-      <Stamp tone={cancelled ? "cancelled" : "confirmed"} className="text-sm">
-        {cancelled ? "Cancelled" : "Placed"}
-      </Stamp>
+      <Stamp className="text-sm">{cancelled ? "Cancelled" : "Placed"}</Stamp>
     </Panel>
   );
 }
@@ -215,11 +208,11 @@ function RefusalCard({ output }: { output: unknown }) {
   const err = toolErrorBody(output);
   const notForYou = err.code === "ALLERGEN_VIOLATION" || err.code === "DIET_VIOLATION";
   if (err.code === "USER_CONFIRMATION_REQUIRED") {
-    return <p className="text-xs text-moss">Genie is waiting for your yes before ordering.</p>;
+    return <p className="text-xs text-pencil">Genie is waiting for your yes before ordering.</p>;
   }
   const alternatives = (err.details?.safe_alternatives ?? []) as { dish_id: string; name: string; price: number }[];
   return (
-    <Panel className="flex items-start justify-between gap-4 bg-rose-soft">
+    <Panel className="flex items-start justify-between gap-4 border-transparent bg-honey-soft">
       <div className="space-y-1">
         <p>{err.message ?? "That didn't work."}</p>
         {alternatives.length > 0 && (
@@ -228,11 +221,7 @@ function RefusalCard({ output }: { output: unknown }) {
           </p>
         )}
       </div>
-      {notForYou && (
-        <Stamp tone="blocked" className="mt-1 shrink-0 text-xs">
-          Not for you
-        </Stamp>
-      )}
+      {notForYou && <Stamp className="mt-1 shrink-0 text-xs">Not for you</Stamp>}
     </Panel>
   );
 }
