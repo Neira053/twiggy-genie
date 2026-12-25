@@ -1,0 +1,28 @@
+name: MCP check
+
+# Run by hand (Actions tab -> MCP check -> Run workflow): orders through a deployed
+# Twiggy's MCP server with the official MCP Inspector (scripts/mcp-inspector-check.sh).
+# Needs no secrets and no model: it's MCP and the commerce rules only.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Twiggy URL, e.g. https://your-app.vercel.app"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  inspector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Order through MCP with the MCP Inspector
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: scripts/mcp-inspector-check.sh "$BASE_URL"
