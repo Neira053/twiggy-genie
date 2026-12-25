@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DishCard, Rating } from "./dish-card";
-import { plural, rupees, shortDate, TICKET_LABEL } from "./format";
+import { plural, refundText, rupees, shortDate, ticketSubject } from "./format";
 import { Note } from "./note";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
@@ -230,24 +230,30 @@ function RefusalCard({ output }: { output: unknown }) {
 }
 
 /** What a ticket is about, in one line: "Missing item: 1 × Medu Vada, Chaat Hub 1 order". */
-function ticketSubject(t: TicketOutput): string {
-  const dishes = t.dishes.map((d) => d.name).join(", ");
-  const order = t.order ? `${t.order.restaurant_name} order` : "";
-  return [TICKET_LABEL[t.category], [dishes, order].filter(Boolean).join(", ")].filter(Boolean).join(": ");
+/** The outcome under a ticket: the refund and where it is, or what Twiggy decided. */
+function TicketOutcome({ ticket }: { ticket: TicketOutput }) {
+  return ticket.refund ? (
+    <Note className="text-sm">{refundText(ticket.refund)}</Note>
+  ) : (
+    <p className="text-pencil">{ticket.resolution}</p>
+  );
 }
 
 function TicketCard({ data }: { data: ReportIssueOutput }) {
   return (
-    <Panel className="flex items-start justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <h3 className="font-display text-[15px] font-semibold">Support ticket {data.ticket_id}</h3>
-        <p>{ticketSubject(data)}</p>
-        <p className="text-xs text-pencil">&ldquo;{data.details}&rdquo;</p>
-        {data.already_reported && (
-          <p className="text-xs text-pencil">You reported this already; it&apos;s the same ticket.</p>
-        )}
+    <Panel className="space-y-2">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h3 className="font-display text-[15px] font-semibold">Support ticket {data.ticket_id}</h3>
+          <p>{ticketSubject(data)}</p>
+          <p className="text-xs text-pencil">&ldquo;{data.details}&rdquo;</p>
+          {data.already_reported && (
+            <p className="text-xs text-pencil">You reported this already; it&apos;s the same ticket.</p>
+          )}
+        </div>
+        <Stamp className="mt-1 shrink-0 text-xs">{data.refund ? "Refund" : "Logged"}</Stamp>
       </div>
-      <Stamp className="mt-1 shrink-0 text-xs">Logged</Stamp>
+      <TicketOutcome ticket={data} />
     </Panel>
   );
 }
@@ -257,14 +263,17 @@ function TicketsCard({ data }: { data: ViewTicketsOutput }) {
   return (
     <Panel className="divide-y divide-dashed divide-line py-1">
       {data.tickets.map((t) => (
-        <div key={t.ticket_id} className="flex items-baseline justify-between gap-3 py-2">
-          <div className="min-w-0">
-            <p className="font-medium">{ticketSubject(t)}</p>
-            <p className="text-xs text-pencil">
-              {t.ticket_id}, {shortDate(t.created_at)}
-            </p>
+        <div key={t.ticket_id} className="space-y-1.5 py-2.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium">{ticketSubject(t)}</p>
+              <p className="text-xs text-pencil">
+                {t.ticket_id}, {shortDate(t.created_at)}
+              </p>
+            </div>
+            <Badge className="capitalize">{t.status}</Badge>
           </div>
-          <Badge className="capitalize">{t.status}</Badge>
+          <TicketOutcome ticket={t} />
         </div>
       ))}
     </Panel>
@@ -310,6 +319,6 @@ export const TOOL_ACTIVITY: Record<string, string> = {
   place_order: "Placing your order",
   track_order: "Checking on your order",
   cancel_order: "Cancelling",
-  report_issue: "Logging your problem with support",
-  view_tickets: "Looking up your support tickets",
+  report_issue: "Checking your order with support",
+  view_tickets: "Looking up your tickets and refunds",
 };

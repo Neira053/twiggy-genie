@@ -11,6 +11,15 @@ import { queryTokens } from "@/lib/commerce/text-match";
 import { normalizeDishId, normalizeRestaurantId } from "@/lib/commerce/ids";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { dishKind } from "@/components/genie/dish-kind";
+import type { OrderOutput } from "@/lib/commerce/schemas";
+import {
+  decideRefund,
+  DELIVERY_FEE_LINE,
+  MAX_REFUNDS_PER_30_DAYS,
+  REFUND_PROCESSING_MINUTES,
+  refundStatus,
+  type RefundContext,
+} from "@/lib/commerce/refund-policy";
 import { DISH_PHOTOS, LICENSES, baseDishName, dishPhoto } from "@/components/genie/dish-photos";
 
 describe("diet rules", () => {
@@ -231,5 +240,113 @@ describe("where sign-in sends you next", () => {
     [42, "/"],
   ])("%j -> %s", (raw, expected) => {
     expect(safeNextPath(raw)).toBe(expected);
+  });
+});
+
+describe("refund policy", () => {
+  const NOW = new Date("2026-12-25T12:00:00Z");
+  const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+  function order(status: OrderOutput["status"], deliveredHoursAgo = 1): OrderOutput {
+    return {
+      order_id: "ord_test",
+      status,
+      restaurant: { restaurant_id: "R001", name: "Chaat Hub 1" },
+      items: [
+        { dish_id: "D0001", name: "Mysore Masala Dosa", unit_price: 150, quantity: 2 },
+        { dish_id: "D0002", name: "Filter Coffee", unit_price: 60, quantity: 1 },
+      ],
+      total: 400, // 360 of food + a 40 delivery fee
+      delivery_address: "MG Road",
+      placed_at: hoursAgo(deliveredHoursAgo + 1),
+      eta_minutes: 40,
+      minutes_remaining: status === "DELIVERED" ? 0 : 25,
+      estimated_delivery_at: hoursAgo(deliveredHoursAgo),
+      timeline: [{ status: "DELIVERED", at: hoursAgo(deliveredHoursAgo), reached: status === "DELIVERED" }],
+      can_cancel: false,
+      cancel_reason: null,
+      simulation_speed: 10,
+    };
+  }
+  const decide = (over: Partial<RefundContext>) =>
+    decideRefund({
+      category: "missing_item",
+      order: order("DELIVERED"),
+      dishIds: [],
+      refundedQuantity: new Map(),
+      refundsLast30Days: 0,
+      now: NOW,
+      ...over,
+    });
+
+  it("refunds the named dish at the price paid, every unit ordered", () => {
+    const d = decide({ dishIds: ["D0001"] });
+    expect(d).toMatchObject({ refund: true, amount: 300 });
+    expect(d.resolution).toBe("Refund of ₹300 approved for 2 × Mysore Masala Dosa.");
+    for (const category of ["wrong_item", "quality"] as const) {
+      expect(decide({ category, dishIds: ["D0002"] })).toMatchObject({ refund: true, amount: 60 });
+    }
+  });
+
+  it("refunds everything for an order that never arrived, the delivery fee included", () => {
+    const d = decide({ category: "not_delivered" });
+    expect(d).toMatchObject({ refund: true, amount: 400 });
+    expect(d.refund && d.lines.map((l) => l.dishId)).toEqual(["D0001", "D0002", DELIVERY_FEE_LINE]);
+    // After a dish was refunded, only what's left, so never more than was paid.
+    const rest = decide({ category: "not_delivered", refundedQuantity: new Map([["D0001", 2]]) });
+    expect(rest).toMatchObject({ refund: true, amount: 100 });
+  });
+
+  it("never refunds a dish twice", () => {
+    const one = decide({ dishIds: ["D0001"], refundedQuantity: new Map([["D0001", 1]]) });
+    expect(one).toMatchObject({ refund: true, amount: 150 });
+    const none = decide({ dishIds: ["D0001"], refundedQuantity: new Map([["D0001", 2]]) });
+    expect(none).toMatchObject({ refund: false, review: false, resolution: "Those dishes were already refunded." });
+    const all = new Map([
+      ["D0001", 2],
+      ["D0002", 1],
+      [DELIVERY_FEE_LINE, 1],
+    ]);
+    expect(decide({ category: "not_delivered", refundedQuantity: all })).toMatchObject({ refund: false });
+  });
+
+  it("only refunds a delivered order", () => {
+    const onItsWay = decide({ order: order("OUT_FOR_DELIVERY"), dishIds: ["D0001"] });
+    expect(onItsWay).toMatchObject({ refund: false, review: false });
+    expect(onItsWay.resolution).toMatch(/still on its way, about 25 min/);
+    const cancelled = decide({ category: "not_delivered", order: order("CANCELLED") });
+    expect(cancelled).toMatchObject({ refund: false, review: false });
+    expect(cancelled.resolution).toMatch(/aren't charged/);
+  });
+
+  it("has a 2-day window after delivery", () => {
+    expect(decide({ dishIds: ["D0001"], order: order("DELIVERED", 47) })).toMatchObject({ refund: true });
+    const late = decide({ dishIds: ["D0001"], order: order("DELIVERED", 49) });
+    expect(late).toMatchObject({ refund: false, review: false });
+    expect(late.resolution).toMatch(/within 2 days/);
+  });
+
+  it(`sends a request to a person after ${MAX_REFUNDS_PER_30_DAYS} refunds in 30 days`, () => {
+    expect(decide({ dishIds: ["D0001"], refundsLast30Days: 2 })).toMatchObject({ refund: true });
+    const many = decide({ dishIds: ["D0001"], refundsLast30Days: MAX_REFUNDS_PER_30_DAYS });
+    expect(many).toMatchObject({ refund: false, review: true });
+    expect(many.resolution).toMatch(/review/);
+  });
+
+  it("gives no automatic money for a late order, a bare refund request or another problem", () => {
+    const late = decide({ category: "late", order: order("PREPARING") });
+    expect(late).toMatchObject({ refund: false, review: true });
+    expect(late.resolution).toMatch(/on its way, about 25 min/);
+    expect(decide({ category: "late" }).resolution).not.toMatch(/on its way/);
+    expect(decide({ category: "refund" }).resolution).toMatch(/Say what went wrong/);
+    expect(decide({ category: "other", order: null })).toMatchObject({ refund: false, review: true });
+  });
+
+  it("tracks a refund from processing to refunded, at simulator speed", () => {
+    const approved = new Date("2026-12-25T12:00:00Z");
+    const at = (min: number) => new Date(approved.getTime() + min * 60_000);
+    expect(refundStatus(approved, 10, at(2.9)).status).toBe("processing");
+    const done = refundStatus(approved, 10, at(3));
+    expect(done).toEqual({ status: "refunded", refundedAt: at(REFUND_PROCESSING_MINUTES / 10) });
+    expect(refundStatus(approved, 1, at(29)).status).toBe("processing");
   });
 });

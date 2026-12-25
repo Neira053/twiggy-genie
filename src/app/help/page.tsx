@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowLeftIcon, ChevronDownIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { shortDate, TICKET_LABEL } from "@/components/genie/format";
+import { refundText, shortDate, ticketSubject } from "@/components/genie/format";
+import { Note } from "@/components/genie/note";
 import { Wordmark } from "@/components/genie/genie-mark";
 import { getSessionUser } from "@/lib/auth/session-user";
 import type { TicketOutput } from "@/lib/commerce/schemas";
@@ -54,13 +55,38 @@ const FAQ: { topic: string; items: { q: string; a: string }[] }[] = [
         q: "Can I cancel?",
         a: "Yes, until the restaurant starts preparing it. Ask Genie to cancel; once it's being prepared it can't be cancelled.",
       },
+    ],
+  },
+  {
+    topic: "Problems and refunds",
+    items: [
       {
-        q: "Something went wrong with my order",
-        a: 'Tell Genie what happened: "my order is late", "the raita was missing", "the food was cold" or "I want a refund". Genie checks the order and logs a support ticket with an id, and the Twiggy team reviews every ticket. Your tickets are listed on this page.',
+        q: "How can Genie help me get a refund?",
+        a: "Tell Genie what went wrong with your order, in your own words. Genie checks the order and, where Twiggy's refund rules allow it, approves the refund straight away and gives you a ticket id. The refund then shows as processing, and then refunded, in the chat and on this page.",
       },
       {
-        q: "Can Genie give me a refund?",
-        a: "No. Genie can't issue refunds or credits itself; it logs your request as a ticket for the Twiggy team to review.",
+        q: "Something was missing or wrong in my order",
+        a: 'Tell Genie which dish, like "the raita was missing" or "I got paneer instead of dal". Once the order is delivered, Twiggy refunds the price of that dish. A dish can be refunded only as many times as you ordered it.',
+      },
+      {
+        q: "My order never arrived",
+        a: "If it shows as delivered but didn't reach you, tell Genie \"my order never came\" and the whole order is refunded. If it's still on its way, Genie tells you how long is left instead.",
+      },
+      {
+        q: "There's a problem with my food",
+        a: "Cold, spilled or stale food: tell Genie which dish and what happened. The price of that dish is refunded once the order is delivered.",
+      },
+      {
+        q: "My order is late",
+        a: "Genie tells you where it is and how long is left, and logs a ticket if you want one. Late orders aren't refunded automatically; the Twiggy team looks at each ticket.",
+      },
+      {
+        q: "Where's my refund?",
+        a: 'Ask Genie "where\'s my refund?", or see Your support tickets on this page. A refund shows as processing, then refunded, which takes a few minutes here.',
+      },
+      {
+        q: "When can't I get a refund?",
+        a: "Cancelled orders aren't charged, so there's nothing to refund. Problems need to be reported within 2 days of delivery. After 3 refunds in 30 days, a person from the Twiggy team reviews the next request before any refund.",
       },
     ],
   },
@@ -100,11 +126,13 @@ function Tickets({ tickets }: { tickets: TicketOutput[] }) {
           {tickets.map((t) => (
             <li key={t.ticket_id} className="flex items-baseline justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="font-medium">
-                  {TICKET_LABEL[t.category]}
-                  {t.order && `: ${t.order.restaurant_name} order`}
-                </p>
+                <p className="font-medium">{ticketSubject(t)}</p>
                 <p className="text-pencil">&ldquo;{t.details}&rdquo;</p>
+                {t.refund ? (
+                  <Note className="my-1 text-sm">{refundText(t.refund)}</Note>
+                ) : (
+                  <p className="text-pencil">{t.resolution}</p>
+                )}
                 <p className="text-xs text-pencil">
                   {t.ticket_id}, {shortDate(t.created_at)}
                 </p>
@@ -134,8 +162,8 @@ export default async function HelpPage() {
       <section className="space-y-3">
         <h1 className="text-3xl font-bold">Help</h1>
         <p className="max-w-[60ch] text-pencil">
-          Answers to common questions. For a problem with an order, tell Genie: it checks the order and logs a support
-          ticket for you.
+          Answers to common questions. For a problem with an order, tell Genie: it checks the order, logs a support
+          ticket and refunds you where Twiggy&apos;s rules allow.
         </p>
         <Button asChild>
           <Link href="/">Tell Genie about a problem</Link>

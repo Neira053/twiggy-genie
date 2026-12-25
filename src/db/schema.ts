@@ -307,6 +307,7 @@ export const supportCategoryEnum = pgEnum("support_category", [
   "quality",
   "refund",
   "other",
+  "not_delivered",
 ]);
 export const ticketStatusEnum = pgEnum("ticket_status", ["open", "resolved"]);
 
@@ -326,6 +327,8 @@ export const supportTickets = pgTable(
     // The order's status when the problem was reported, as the support team will see it.
     orderStatus: text("order_status"),
     status: ticketStatusEnum("status").notNull().default("open"),
+    // What Twiggy decided, in words: a refund, or why there isn't one.
+    resolution: text("resolution"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -337,6 +340,36 @@ export const supportTickets = pgTable(
   ],
 );
 
+export type RefundLine = { dishId: string; name: string; quantity: number; amount: number };
+
+/** A refund the policy approved for a ticket. It reads "processing", then "refunded" (simulated, like delivery). */
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: text("id").primaryKey(), // "rfd_<random>"
+    ticketId: text("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    // Which dishes and how many; a dish is never refunded beyond what was ordered.
+    lines: jsonb("lines").$type<RefundLine[]>().notNull(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }).notNull().defaultNow(),
+    simSpeed: real("sim_speed").notNull(),
+  },
+  (t) => [
+    uniqueIndex("refunds_ticket_idx").on(t.ticketId),
+    index("refunds_order_idx").on(t.orderId),
+    index("refunds_user_idx").on(t.userId),
+    check("refunds_amount_positive", sql`${t.amount} > 0`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
@@ -344,3 +377,4 @@ export type Order = typeof orders.$inferSelect;
 export type OrderConfirmation = typeof orderConfirmations.$inferSelect;
 export type GroupOrder = typeof groupOrders.$inferSelect;
 export type SupportTicket = typeof supportTickets.$inferSelect;
+export type Refund = typeof refunds.$inferSelect;

@@ -314,8 +314,55 @@ describe("Genie agent turns (scripted model, real MCP server)", () => {
     const ticket = (
       t3.outcomes.find((o) => o.tool === "report_issue")?.output as { structuredContent?: Record<string, unknown> }
     )?.structuredContent;
-    expect(ticket).toMatchObject({ category: "quality", status: "open", already_reported: false });
-    expect(String(ticket?.next_step)).toMatch(/Don't promise a refund/);
+    expect(ticket).toMatchObject({ category: "quality", status: "resolved", already_reported: false });
+    // The order is still on its way, so no refund yet, and nothing promised.
+    expect(ticket?.refund).toBeNull();
+    expect(String(ticket?.next_step)).toMatch(/still on its way.*Don't promise any money/);
+  });
+
+  it("gets a refund for a missing dish: asks which one, then the rules in code approve it", async () => {
+    const u = await makeUser({ diet: "veg", city: "Bengaluru", budget: 2000 });
+    const t1 = await turn(u, [], "a dosa and an idli", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001" } }] },
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0005" } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { text: "Dosa and idli, ₹629. Shall I place it?" },
+    ]);
+    const t2 = await turn(u, t1.history, "yes", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "x" } }] },
+      { text: "Placed!" },
+    ]);
+    // An hour later (simulated delivery is long done).
+    await db
+      .update(orders)
+      .set({ placedAt: new Date(Date.now() - 3_600_000) })
+      .where(eq(orders.userId, u.id));
+
+    const t3 = await turn(u, t2.history, "something was missing from my order", [
+      { toolCalls: [{ name: "track_order", input: {} }] },
+      { toolCalls: [{ name: "report_issue", input: { category: "missing_item", details: "something was missing" } }] },
+      { text: "Sorry about that! Which dish was missing, the dosa or the idli?" },
+    ]);
+    const asked = t3.outcomes.find((o) => o.tool === "report_issue")?.output;
+    expect(errorCodeOf(asked)).toBe("VALIDATION_ERROR");
+    expect(JSON.stringify(asked)).toMatch(/Which dish was missing\?/);
+
+    const t4 = await turn(u, t3.history, "the idli", [
+      {
+        toolCalls: [
+          { name: "report_issue", input: { category: "missing_item", details: "the idli", dish_ids: ["D0005"] } },
+        ],
+      },
+      { text: "Refund of ₹286 approved; it shows as refunded in a few minutes." },
+    ]);
+    const ticket = (t4.outcomes[0].output as { structuredContent?: Record<string, unknown> })?.structuredContent;
+    expect(ticket).toMatchObject({ status: "resolved", refund: { amount: 286, status: "processing" } });
+
+    const t5 = await turn(u, t4.history, "where's my refund?", [
+      { toolCalls: [{ name: "view_tickets", input: {} }] },
+      { text: "₹286, processing, back in a few minutes." },
+    ]);
+    expect(JSON.stringify(t5.outcomes[0].output)).toMatch(/"amount":286,.*"status":"processing"/);
   });
 
   it("over the user's budget: the preview says so, and their yes lets the order through", async () => {
@@ -818,9 +865,12 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
-    // Customer support: check the order, file a ticket, never promise money back.
+    // Customer support: check the order, file a ticket, ask which dish, say only what the rules decided.
     expect(prompt).toMatch(/call track_order first .* then report_issue/);
-    expect(prompt).toMatch(/Never promise a refund, credit, replacement or a time/);
+    expect(prompt).toMatch(/not_delivered \(marked delivered but never arrived\)/);
+    expect(prompt).toMatch(/If report_issue asks which dish, ask the user that one short question/);
+    expect(prompt).toMatch(/"Where's my refund\?" .* call view_tickets/);
+    expect(prompt).toMatch(/Never promise more money, a credit or a time than the result gives/);
   });
 });
 

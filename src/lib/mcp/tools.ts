@@ -168,13 +168,14 @@ export function registerTwiggyTools(server: McpServer) {
   server.registerTool(
     "report_issue",
     {
-      title: "Report a problem with an order",
+      title: "Report a problem with an order (and get a refund where the rules allow)",
       description:
-        "Files a support ticket when the user says something went wrong: a late order, a missing or wrong item, food " +
-        "quality, a refund request, or another problem. Call it only for a problem the user described. Without " +
-        "order_id it uses their latest order; dish_ids must be dishes from that order. Reporting the same problem " +
-        "again returns the open ticket (already_reported). Give the user the ticket_id and follow next_step: never " +
-        "promise a refund, credit or a time.",
+        "Files a support ticket when the user says something went wrong: a missing or wrong item, food quality, an order " +
+        "marked delivered that never arrived, a late order, or another problem. Twiggy's refund rules run in code: for " +
+        "a delivered order, missing/wrong/quality refunds the named dishes (pass dish_ids) and not_delivered refunds " +
+        "the whole order; nothing is refunded twice or beyond what was paid. Without order_id it uses the latest order. " +
+        "Call it only for a problem the user described; the same problem again returns the open ticket " +
+        "(already_reported). Tell the user the resolution and ticket_id, following next_step.",
       inputSchema: ReportIssueInput,
       outputSchema: ReportIssueOutput,
       annotations: { ...WRITES, idempotentHint: true },
@@ -185,8 +186,10 @@ export function registerTwiggyTools(server: McpServer) {
   server.registerTool(
     "view_tickets",
     {
-      title: "See support tickets",
-      description: "The user's support tickets, newest first, with their status (open or resolved).",
+      title: "See support tickets and refunds",
+      description:
+        "The user's support tickets, newest first: status (open or resolved), the resolution, and any refund with " +
+        'its status (processing or refunded). Use it for "where\'s my refund?".',
       inputSchema: NoInput,
       outputSchema: ViewTicketsOutput,
       annotations: READ_ONLY,

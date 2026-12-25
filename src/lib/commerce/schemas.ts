@@ -272,7 +272,15 @@ export type OrderOutput = z.infer<typeof OrderOutput>;
 
 // ---------- Customer support ----------
 
-export const SUPPORT_CATEGORIES = ["late", "missing_item", "wrong_item", "quality", "refund", "other"] as const;
+export const SUPPORT_CATEGORIES = [
+  "late",
+  "missing_item",
+  "wrong_item",
+  "quality",
+  "not_delivered",
+  "refund",
+  "other",
+] as const;
 
 export const ReportIssueInput = z.object({
   order_id: z
@@ -282,14 +290,15 @@ export const ReportIssueInput = z.object({
   category: z
     .enum(SUPPORT_CATEGORIES)
     .describe(
-      "late, missing_item, wrong_item, quality (cold, spilled, tasted off), refund (the user asks for money back), or other.",
+      "late (still waiting), missing_item, wrong_item, quality (cold, spilled, stale, tasted off), not_delivered " +
+        "(marked delivered but never arrived), refund (money back without saying why), or other.",
     ),
   details: z.string().trim().min(3).max(1000).describe("What the user said happened, in their words."),
   dish_ids: z
     .array(z.string())
     .max(20)
     .optional()
-    .describe("For missing_item or wrong_item: the dishes from the order the problem is about."),
+    .describe("For missing_item, wrong_item or quality: the dishes from the order the problem is about."),
 });
 export type ReportIssueInput = z.infer<typeof ReportIssueInput>;
 
@@ -307,6 +316,17 @@ export const TicketOutput = z.object({
     })
     .nullable(),
   dishes: z.array(z.object({ dish_id: z.string(), name: z.string() })),
+  resolution: z.string().describe("What Twiggy decided: the refund, or why there isn't one."),
+  refund: z
+    .object({
+      refund_id: z.string(),
+      amount: z.number(),
+      lines: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), amount: z.number() })),
+      status: z.enum(["processing", "refunded"]),
+      approved_at: z.string(),
+      refunded_at: z.string().describe("When the money is (or was) back with the customer; simulated, like delivery."),
+    })
+    .nullable(),
   created_at: z.string(),
 });
 export type TicketOutput = z.infer<typeof TicketOutput>;

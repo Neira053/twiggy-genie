@@ -479,6 +479,13 @@ describe("F1c. Support tickets over HTTP", () => {
     expect((await api("/api/support/tickets", { token, json: { category: "late", details: "x" } })).status).toBe(400); // too short
     const general = await api("/api/support/tickets", { token, json: { category: "other", details: "App question" } });
     expect(general.status).toBe(201);
+    expect(general.body).toMatchObject({ status: "open", refund: null, resolution: "Logged for the Twiggy team." });
+    expect(
+      (await api("/api/support/tickets", { token, json: { category: "not_delivered", details: "x y z" } })).status,
+    ).toBe(404); // a refund needs an order
+    expect(
+      (await api("/api/support/tickets", { token, json: { category: "refunded", details: "x y z" } })).status,
+    ).toBe(400); // not a category
     expect((await api("/api/support/tickets", { token })).body.tickets).toHaveLength(1);
     const stranger = await evalToken(VEG_BLR);
     expect((await api("/api/support/tickets", { token: stranger })).body.tickets).toEqual([]);

@@ -14,6 +14,7 @@ export const TICKET_LABEL: Record<string, string> = {
   missing_item: "Missing item",
   wrong_item: "Wrong item",
   quality: "Problem with the food",
+  not_delivered: "Order never arrived",
   refund: "Refund request",
   other: "Other problem",
 };
@@ -21,3 +22,21 @@ export const TICKET_LABEL: Record<string, string> = {
 /** "25 Dec", in India time. */
 export const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+
+/** Where a refund is, in one line, the same in the chat and on Help. */
+export function refundText(refund: { amount: number; status: "processing" | "refunded"; refunded_at: string }): string {
+  return refund.status === "refunded"
+    ? `${rupees(refund.amount)} refunded on ${shortDate(refund.refunded_at)}`
+    : `${rupees(refund.amount)} refund processing, back by ${clockTime(refund.refunded_at)}`;
+}
+
+/** A ticket in one line: "Missing item: Idli Sambar, Chaat Hub 1 order". */
+export function ticketSubject(t: {
+  category: keyof typeof TICKET_LABEL;
+  dishes: { name: string }[];
+  order: { restaurant_name: string } | null;
+}): string {
+  const dishes = t.dishes.map((d) => d.name).join(", ");
+  const order = t.order ? `${t.order.restaurant_name} order` : "";
+  return [TICKET_LABEL[t.category], [dishes, order].filter(Boolean).join(", ")].filter(Boolean).join(": ");
+}

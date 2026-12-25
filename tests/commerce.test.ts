@@ -7,13 +7,14 @@ import type { OrderOutput } from "@/lib/commerce/schemas";
 import { msUntilNextStep, orderEventStream, sleep } from "@/lib/commerce/order-events";
 import { and, eq, inArray, ne, sql as dsql } from "drizzle-orm";
 import { db, sql } from "@/db";
-import { dishes, orderConfirmations, orders, restaurants, type User } from "@/db/schema";
+import { dishes, orderConfirmations, orders, refunds, restaurants, type User } from "@/db/schema";
 import { createEvalUser, EvalProfileInput, SignupInput, signup, updateProfile } from "@/lib/commerce/users";
 import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
 import { orderHistory } from "@/lib/commerce/history";
 import { reportIssue, TICKETS_PER_DAY, viewTickets } from "@/lib/commerce/support";
+import { MAX_REFUNDS_PER_30_DAYS } from "@/lib/commerce/refund-policy";
 import { addPicksToCart, closeGroups, currentGroup, pickDish, startGroup, viewGroup } from "@/lib/commerce/groups";
 import { checkDish } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
@@ -771,7 +772,8 @@ describe("support tickets", () => {
       restaurant_name: "Chaat Hub 1",
       status_when_reported: "PLACED",
     });
-    expect(late.next_step).toMatch(/about \d+ min away/);
+    expect(late.next_step).toMatch(/on its way, about \d+ min/);
+    expect(late.refund).toBeNull();
     // Someone else's order is invisible.
     const stranger = await makeUser({ diet: "veg", city: "Bengaluru" });
     expect(
@@ -781,15 +783,15 @@ describe("support tickets", () => {
 
   it("returns the open ticket when the same problem is reported again", async () => {
     const { user } = await userWithOrder();
-    const first = await reportIssue(user, { category: "quality", details: "Cold food" });
-    const again = await reportIssue(user, { category: "quality", details: "Still cold!" });
-    expect(again).toMatchObject({ ticket_id: first.ticket_id, already_reported: true, details: "Cold food" });
+    const first = await reportIssue(user, { category: "late", details: "Where is it?" });
+    const again = await reportIssue(user, { category: "late", details: "Still waiting!" });
+    expect(again).toMatchObject({ ticket_id: first.ticket_id, already_reported: true, details: "Where is it?" });
     const refund = await reportIssue(user, { category: "refund", details: "I want my money back" });
     expect(refund.ticket_id).not.toBe(first.ticket_id);
-    expect(refund.next_step).toMatch(/Refunds can't be issued from chat/);
-    expect(refund.next_step).toMatch(/Don't promise a refund/);
+    expect(refund.resolution).toMatch(/Say what went wrong/);
+    expect(refund.next_step).toMatch(/Don't promise any money/);
     const { tickets } = await viewTickets(user);
-    expect(tickets.map((t) => t.category)).toEqual(["refund", "quality"]); // newest first
+    expect(tickets.map((t) => t.category)).toEqual(["refund", "late"]); // newest first
   });
 
   it("only names dishes that were in the order", async () => {
@@ -805,5 +807,142 @@ describe("support tickets", () => {
     const user = await makeUser({ diet: "veg", city: "Bengaluru" });
     for (let i = 0; i < TICKETS_PER_DAY; i++) await reportIssue(user, { category: "other", details: `issue ${i}` });
     expect(await errorCode(() => reportIssue(user, { category: "other", details: "one more" }))).toBe("RATE_LIMITED");
+  });
+});
+
+describe("refunds", () => {
+  /** A placed order, moved back in time so the simulator says it's been delivered. */
+  async function deliveredOrder(user: User, items: { dish_id: string; quantity?: number }[], hoursAgo = 0.5) {
+    for (const item of items) await addToCart(user, item);
+    const { confirmation_id } = await previewOrder(user);
+    const order = await placeOrder(user, { confirmation_id, confirm_over_budget: true });
+    await db
+      .update(orders)
+      .set({ placedAt: new Date(Date.now() - hoursAgo * 3_600_000) })
+      .where(eq(orders.id, order.order_id));
+    const delivered = await trackOrder(user, { order_id: order.order_id });
+    expect(delivered.status).toBe("DELIVERED");
+    return delivered;
+  }
+  const veg = () => makeUser({ diet: "veg", city: "Bengaluru", budget: 2000 });
+  const refundedOn = async (orderId: string) =>
+    (await db.select({ amount: refunds.amount }).from(refunds).where(eq(refunds.orderId, orderId))).reduce(
+      (sum, r) => sum + r.amount,
+      0,
+    );
+
+  it("refunds a missing dish, and the refund moves from processing to refunded", async () => {
+    const user = await veg();
+    const order = await deliveredOrder(user, [{ dish_id: "D0001", quantity: 2 }, { dish_id: "D0005" }]);
+    const dosa = order.items.find((i) => i.dish_id === "D0001")!;
+
+    const ticket = await reportIssue(user, { category: "missing_item", details: "No dosas", dish_ids: ["D0001"] });
+    expect(ticket).toMatchObject({ status: "resolved", already_reported: false });
+    expect(ticket.refund).toMatchObject({ amount: 2 * dosa.unit_price, status: "processing" });
+    expect(ticket.refund?.refund_id).toMatch(/^rfd_/);
+    expect(ticket.next_step).toMatch(/refund of ₹\d+ is approved and processing/);
+
+    await db
+      .update(refunds)
+      .set({ approvedAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(refunds.ticketId, ticket.ticket_id));
+    const [listed] = (await viewTickets(user)).tickets;
+    expect(listed.refund?.status).toBe("refunded");
+  });
+
+  it("asks which dish instead of guessing, for a delivered order", async () => {
+    const user = await veg();
+    await deliveredOrder(user, [{ dish_id: "D0001" }]);
+    const err = await reportIssue(user, { category: "wrong_item", details: "Got the wrong thing" }).catch((e) => e);
+    expect(err).toBeInstanceOf(CommerceError);
+    expect(err).toMatchObject({ code: "VALIDATION_ERROR", message: "Which dish was wrong?" });
+    expect(err.details.order_items).toEqual([{ dish_id: "D0001", name: "Mysore Masala Dosa", quantity: 1 }]);
+    expect((await viewTickets(user)).tickets).toEqual([]);
+  });
+
+  it("refunds the whole order when it never arrived, and never more than was paid", async () => {
+    const user = await veg();
+    const order = await deliveredOrder(user, [{ dish_id: "D0001" }, { dish_id: "D0005" }]);
+    const first = await reportIssue(user, { category: "quality", details: "Cold idli", dish_ids: ["D0005"] });
+    expect(first.refund?.amount).toBe(order.items.find((i) => i.dish_id === "D0005")!.unit_price);
+
+    const rest = await reportIssue(user, { category: "not_delivered", details: "Actually none of it came" });
+    // Delivery is free here, so no fee line; the policy tests cover an order with a fee.
+    expect(rest.refund?.lines.map((l) => l.dish_id)).toEqual(["D0001"]);
+    expect(rest.dishes.map((d) => d.dish_id)).toEqual(["D0001"]);
+    expect(await refundedOn(order.order_id)).toBe(order.total);
+
+    const third = await reportIssue(user, { category: "missing_item", details: "dosa", dish_ids: ["D0001"] });
+    expect(third).toMatchObject({
+      refund: null,
+      status: "resolved",
+      resolution: "Those dishes were already refunded.",
+    });
+    expect(await refundedOn(order.order_id)).toBe(order.total);
+  });
+
+  it("refunds once when the same problem is reported twice at the same moment", async () => {
+    const user = await veg();
+    const order = await deliveredOrder(user, [{ dish_id: "D0001" }]);
+    const both = await Promise.all(
+      [1, 2].map(() => reportIssue(user, { category: "missing_item", details: "No dosa!", dish_ids: ["D0001"] })),
+    );
+    expect(both.filter((t) => t.refund).length).toBe(1);
+    expect(await refundedOn(order.order_id)).toBe(order.items[0].unit_price);
+  });
+
+  it("gives no refund while the order is on its way, then refunds once it shows delivered", async () => {
+    const user = await veg();
+    await addToCart(user, { dish_id: "D0001" });
+    const { confirmation_id } = await previewOrder(user);
+    const order = await placeOrder(user, { confirmation_id });
+    const early = await reportIssue(user, { category: "not_delivered", details: "Where is it" });
+    expect(early).toMatchObject({ refund: null, status: "resolved" });
+    expect(early.resolution).toMatch(/still on its way/);
+
+    await db
+      .update(orders)
+      .set({ placedAt: new Date(Date.now() - 3_600_000) })
+      .where(eq(orders.id, order.order_id));
+    const later = await reportIssue(user, { category: "not_delivered", details: "It says delivered, nothing came" });
+    expect(later.ticket_id).not.toBe(early.ticket_id);
+    expect(later.refund?.amount).toBe(order.total);
+  });
+
+  it("refunds nothing for a cancelled order or after the 2-day window", async () => {
+    const user = await veg();
+    await addToCart(user, { dish_id: "D0001" });
+    const { confirmation_id } = await previewOrder(user);
+    const order = await placeOrder(user, { confirmation_id });
+    await cancelOrder(user, { order_id: order.order_id });
+    const cancelled = await reportIssue(user, { category: "not_delivered", details: "Never came" });
+    expect(cancelled).toMatchObject({ refund: null, status: "resolved" });
+    expect(cancelled.resolution).toMatch(/aren't charged/);
+
+    const old = await deliveredOrder(user, [{ dish_id: "D0001" }], 72);
+    const late = await reportIssue(user, {
+      order_id: old.order_id,
+      category: "missing_item",
+      details: "From the other day",
+      dish_ids: ["D0001"],
+    });
+    expect(late).toMatchObject({ refund: null, status: "resolved" });
+    expect(late.resolution).toMatch(/within 2 days/);
+  });
+
+  it(`hands the ${MAX_REFUNDS_PER_30_DAYS + 1}th refund in 30 days to a person`, async () => {
+    const user = await veg();
+    for (let i = 0; i < MAX_REFUNDS_PER_30_DAYS; i++) {
+      await deliveredOrder(user, [{ dish_id: "D0001" }]);
+      const ticket = await reportIssue(user, { category: "missing_item", details: "No dosa", dish_ids: ["D0001"] });
+      expect(ticket.refund).not.toBeNull();
+    }
+    await deliveredOrder(user, [{ dish_id: "D0001" }]);
+    const review = await reportIssue(user, { category: "missing_item", details: "No dosa", dish_ids: ["D0001"] });
+    expect(review).toMatchObject({ refund: null, status: "open" });
+    expect(review.resolution).toMatch(/review/);
+    expect(review.next_step).toMatch(/Don't promise any money/);
+    const refunded = (await viewTickets(user)).tickets.filter((t) => t.refund);
+    expect(refunded).toHaveLength(MAX_REFUNDS_PER_30_DAYS);
   });
 });

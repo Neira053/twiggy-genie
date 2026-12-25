@@ -114,7 +114,7 @@ describe("ordering through tools", () => {
 });
 
 describe("customer support through tools", () => {
-  it("files a ticket for the user's order, checks the dishes, and lists it", async () => {
+  it("files tickets for the user's order, checks the dishes, applies the refund rules, and lists them", async () => {
     const c = await client({ ...VEG_BLR, budget: 2000 });
     await call(c, "add_to_cart", { dish_id: "D0001" });
     const preview = await call(c, "preview_order");
@@ -132,18 +132,28 @@ describe("customer support through tools", () => {
       dish_ids: ["D0001"],
     });
     expect(ticket.isError).toBe(false);
+    // Just placed, so it's still on its way: no refund yet, and the answer says so.
     expect(ticket.data).toMatchObject({
-      status: "open",
+      status: "resolved",
       already_reported: false,
+      refund: null,
       order: { order_id: order.data.order_id },
       dishes: [{ dish_id: "D0001", name: "Mysore Masala Dosa" }],
     });
-    expect(ticket.data.next_step).toMatch(/never|Don't promise/i);
-    const again = await call(c, "report_issue", { category: "missing_item", details: "Hello??" });
-    expect(again.data).toMatchObject({ ticket_id: ticket.data.ticket_id, already_reported: true });
+    expect(ticket.data.resolution).toMatch(/still on its way/);
+    expect(ticket.data.next_step).toMatch(/Don't promise any money/);
+
+    // A late order goes to the team; reporting it again returns the same open ticket.
+    const late = await call(c, "report_issue", { category: "late", details: "Where is it?" });
+    expect(late.data).toMatchObject({ status: "open", refund: null, already_reported: false });
+    const again = await call(c, "report_issue", { category: "late", details: "Hello??" });
+    expect(again.data).toMatchObject({ ticket_id: late.data.ticket_id, already_reported: true });
 
     const listed = await call(c, "view_tickets");
-    expect(listed.data.tickets.map((t: { ticket_id: string }) => t.ticket_id)).toEqual([ticket.data.ticket_id]);
+    expect(listed.data.tickets.map((t: { ticket_id: string }) => t.ticket_id)).toEqual([
+      late.data.ticket_id,
+      ticket.data.ticket_id,
+    ]);
     // Another user can't report on this order.
     const other = await client();
     expect(
