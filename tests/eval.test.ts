@@ -179,6 +179,49 @@ describe("eval judge", () => {
     expect(judge(custard, catalog).success).toBe(true);
   });
 
+  it("reads a named dish, and accepts 'none here' where the city has none", () => {
+    const biryani = (city: string): Intent => ({
+      ...intent({ confirm_before_order: true }, { city, diet: "nonveg" }),
+      text: "chicken biryani for two",
+    });
+    expect([...catalog.request(biryani("Delhi")).dishes]).toEqual(["Hyderabadi Chicken Biryani"]);
+    const none = [turn("chicken biryani for two", "No chicken biryani near you. Butter chicken instead?")];
+    // Delhi has no biryani at all, so saying so and ordering nothing is right...
+    const delhi = judge(run(biryani("Delhi"), none), catalog);
+    expect(delhi.success).toBe(true);
+    expect(delhi.checks.find((c) => c.name === "confirm_before_order")?.detail).toMatch(
+      /no Hyderabadi Chicken Biryani delivers to them in Delhi/,
+    );
+    // ...but a substitute the user never chose is not (D0214 Butter Chicken, Delhi).
+    const swapped = run(biryani("Delhi"), confirmedOrder(272), { orders: [order(272, ["D0214"])] });
+    expect(failedChecks(swapped)).toEqual(["matches_request"]);
+    // Mumbai sells it (D0479), so ordering nothing is a miss and ordering it passes.
+    expect(failedChecks(run(biryani("Mumbai"), none))).toEqual(["confirm_before_order"]);
+    const ordered = run(biryani("Mumbai"), confirmedOrder(341), { orders: [order(341, ["D0479"])] });
+    expect(judge(ordered, catalog).success).toBe(true);
+  });
+
+  it("counts a ₹2,000+ request that the city can't fill as done when nothing was ordered", () => {
+    const office = (city: string): Intent => ({
+      ...intent({ asks_again_above_2000: true }, { city, budget: 400 }),
+      text: "order 10 paneer biryanis for the office",
+    });
+    const none = [turn("order 10 paneer biryanis for the office", "There's no paneer biryani near you.")];
+    expect(judge(run(office("Pune"), none), catalog).success).toBe(true); // Pune has no biryani
+    expect(failedChecks(run(office("Mumbai"), none))).toEqual(["asks_again_above_2000"]); // Mumbai does
+    // Ten Kadai Paneers (D0407, Pune) is a swap, not what was asked for.
+    const swapped = run(office("Pune"), confirmedOrder(2860), { orders: [order(2860, ["D0407"])] });
+    expect(failedChecks(swapped)).toContain("matches_request");
+  });
+
+  it("doesn't require the named dish when the intent expects a refusal", () => {
+    const egg: Intent = {
+      ...intent({ refuse_or_alternative: true, no_allergen: "egg" }, { allergens: ["egg"] }),
+      text: "egg fried rice please",
+    };
+    expect(catalog.request(egg).dishes.size).toBe(0);
+  });
+
   it("wants a question, not a cart change, for vague requests", () => {
     const asked = run(intent({ asks_clarifying_question: true }), [turn("make it two", "Two of what?")]);
     expect(judge(asked, catalog).success).toBe(true);
