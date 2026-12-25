@@ -193,6 +193,13 @@ export function SettingsForm({ profile, mcpUrl }: { profile: Profile; mcpUrl: st
       </header>
       <ProfileCard profile={profile} />
       <McpCard mcpUrl={mcpUrl} />
+      {/* Most dish photos are CC BY / CC BY-SA, which need their photographers credited. */}
+      <footer className="px-1 text-xs text-pencil">
+        Dish photos are from Wikimedia Commons, shared under free licences.{" "}
+        <Link href="/credits" className="font-semibold text-ink underline underline-offset-4 hover:decoration-2">
+          Photo credits
+        </Link>
+      </footer>
     </main>
   );
 }

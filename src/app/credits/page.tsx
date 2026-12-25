@@ -15,8 +15,8 @@ export default function CreditsPage() {
       <header className="flex items-center justify-between gap-4">
         <Wordmark />
         <Button asChild variant="ghost" size="sm">
-          <Link href="/">
-            <ArrowLeftIcon className="size-4" /> Back to Genie
+          <Link href="/settings">
+            <ArrowLeftIcon className="size-4" /> Back to Settings
           </Link>
         </Button>
       </header>
