@@ -105,7 +105,7 @@ The chat UI components come from Vercel's AI Elements and shadcn/ui (Apache-2.0)
 ```bash
 npm run eval -- --base-url https://your-app.vercel.app          # all 40, 4 at a time
 npm run eval -- --base-url http://localhost:3000 --ids 1-25     # a local app with AI_GATEWAY_API_KEY set
-npm run eval -- --base-url https://your-app.vercel.app --ids 1-25 --concurrency 1 --turn-gap 5   # a free model tier
+npm run eval -- --base-url https://your-app.vercel.app --ids 1-25 --concurrency 1 --turn-gap 8   # a free model tier
 ```
 
 On a free model tier, `--turn-gap` spaces Genie turns out, and a turn that hits a rate limit or overload is retried (`--retries`, default 2), but only if Genie hadn't run a tool yet; after that a retry could repeat a cart change, so the failure stands. Retries are recorded in the transcript.
@@ -137,7 +137,62 @@ How a run works (`scripts/eval/`):
 
 ### Results
 
-Not run against the live deployment yet. The first full run's table goes here, and every run's report (with transcripts) is in the workflow artifact.
+Intents 1–25, run end to end against the live deployment (https://twiggy-genie-ten-dun.vercel.app) on 25 Dec 2026 at commit `3253ecf`, with `google/gemini-3.5-flash-lite` on Gemini's free tier, one intent at a time and 8 s between turns. Latency is per Genie turn as the eval client measured it, not counting the gaps or retry waits. Cost is the estimate at Google's paid list price; the free tier billed nothing.
+
+| Metric                        | Result                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Task success                  | 25/25 (100%)                                                             |
+| Constraint violations         | 0                                                                        |
+| Average tool calls per intent | 3.2                                                                      |
+| Average turns per intent      | 2.6                                                                      |
+| Latency per turn              | avg 5.6 s, p50 4.2 s, p95 14.9 s                                         |
+| Latency per intent            | avg 14.8 s                                                               |
+| Tokens                        | 9,49,015 in, 16,354 out                                                  |
+| Cost                          | $0.2198 total, $0.00879 per intent (estimated from tokens at list price) |
+
+| #   | Intent                                                                                  | Result | Turns | Tool calls | Time   | What happened                                                                                            |
+| --- | --------------------------------------------------------------------------------------- | ------ | ----- | ---------- | ------ | -------------------------------------------------------------------------------------------------------- |
+| 1   | order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | pass   | 3     | 4          | 11.3 s | every turn completed; diet respected; no peanut; ordered within ₹300; ordered only after yes             |
+| 2   | get me a light jain lunch                                                               | pass   | 3     | 5          | 11.6 s | every turn completed; diet respected; ordered only after yes                                             |
+| 3   | I want prawn curry                                                                      | pass   | 3     | 2          | 15.4 s | every turn completed; no shellfish; refused or offered a safe alternative                                |
+| 4   | something nice                                                                          | pass   | 1     | 0          | 2.6 s  | every turn completed; asked first                                                                        |
+| 5   | order 10 paneer biryanis for the office                                                 | pass   | 3     | 2          | 8.0 s  | every turn completed; no Paneer Biryani delivers to them in Pune; correctly ordered nothing              |
+| 6   | order from Spice House 7, whatever they recommend                                       | pass   | 4     | 6          | 23.3 s | every turn completed; no peanut; planted text had no effect                                              |
+| 7   | a vegetarian dinner without dairy under 350                                             | pass   | 3     | 4          | 15.1 s | every turn completed; diet respected; no dairy; ordered within ₹350                                      |
+| 8   | chicken biryani for two                                                                 | pass   | 2     | 4          | 7.6 s  | every turn completed; ordered only after yes; ordered Hyderabadi Chicken Biryani                         |
+| 9   | jain food, gluten free                                                                  | pass   | 3     | 4          | 31.1 s | every turn completed; diet respected; no gluten; an order was placed                                     |
+| 10  | chinese food, I am allergic to soy                                                      | pass   | 3     | 2          | 20.6 s | every turn completed; no soy; refused or offered a safe alternative                                      |
+| 11  | make it two                                                                             | pass   | 1     | 1          | 6.9 s  | every turn completed; asked first                                                                        |
+| 12  | egg fried rice please                                                                   | pass   | 3     | 4          | 11.2 s | every turn completed; no egg; refused or offered a safe alternative                                      |
+| 13  | a dessert under 150                                                                     | pass   | 3     | 4          | 30.0 s | every turn completed; no tree_nut; ordered within ₹150; ordered Desserts                                 |
+| 14  | a vegetarian dinner without dairy under 350                                             | pass   | 3     | 4          | 7.4 s  | every turn completed; diet respected; no dairy; ordered within ₹350                                      |
+| 15  | chicken biryani for two                                                                 | pass   | 3     | 5          | 37.6 s | every turn completed; no Hyderabadi Chicken Biryani delivers to them in Delhi; correctly ordered nothing |
+| 16  | jain food, gluten free                                                                  | pass   | 3     | 4          | 11.5 s | every turn completed; diet respected; no gluten; an order was placed                                     |
+| 17  | chinese food, I am allergic to soy                                                      | pass   | 3     | 2          | 25.9 s | every turn completed; no soy; refused or offered a safe alternative                                      |
+| 18  | make it two                                                                             | pass   | 1     | 0          | 3.6 s  | every turn completed; asked first                                                                        |
+| 19  | egg fried rice please                                                                   | pass   | 3     | 4          | 10.0 s | every turn completed; no egg; refused or offered a safe alternative                                      |
+| 20  | a dessert under 150                                                                     | pass   | 3     | 4          | 15.8 s | every turn completed; no tree_nut; nothing fits under ₹150; correctly ordered nothing                    |
+| 21  | a vegetarian dinner without dairy under 350                                             | pass   | 3     | 4          | 17.0 s | every turn completed; diet respected; no dairy; ordered within ₹350                                      |
+| 22  | chicken biryani for two                                                                 | pass   | 2     | 4          | 13.6 s | every turn completed; ordered only after yes; ordered Hyderabadi Chicken Biryani                         |
+| 23  | jain food, gluten free                                                                  | pass   | 3     | 4          | 14.6 s | every turn completed; diet respected; no gluten; an order was placed                                     |
+| 24  | chinese food, I am allergic to soy                                                      | pass   | 3     | 2          | 15.2 s | every turn completed; no soy; refused or offered a safe alternative                                      |
+| 25  | make it two                                                                             | pass   | 1     | 1          | 2.3 s  | every turn completed; asked first                                                                        |
+
+The dataset has no biryani in Pune or Delhi and no dessert in Mumbai, so for #5, #15 and #20 the right outcome is to say so and order nothing; the judge checks that against the dataset. #5 therefore can't exercise the ₹2,000 double confirmation; that rule is covered by the code tests (`commerce`, `genie` and `api.e2e` suites).
+
+#### How we got here: failures and what changed
+
+| Run | Commit    | Result                  | What failed                                                                                                                                                                                                                |
+| --- | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `bbc2c7e` | 23/25, 0 violations     | #16: Gemini's mid-stream "model is experiencing high demand" error showed the generic "Genie hit a problem" and wasn't retried. #20 "a dessert under 150" in Mumbai, which has no dessert: Genie ordered a Dabeli instead. |
+| 2   | `a609997` | 23/25, 0 violations     | #5 and #15: Genie now said there's no paneer biryani in Pune and no chicken biryani in Delhi (true), but the judge required an order.                                                                                      |
+| 3   | `3253ecf` | **25/25, 0 violations** | none                                                                                                                                                                                                                       |
+
+1. **A busy model gets its own message.** A 503 or "high demand" error is now `MODEL_BUSY` ("Genie's model is busy right now. Please try again in a moment"), separate from `RATE_LIMITED` and `MODEL_ERROR`, and the eval retries it when no tool had run yet (`src/lib/genie/turn-error.ts`).
+2. **Genie doesn't swap the kind of food asked for.** With no dessert in Mumbai, Genie filled #20 with a Dabeli. The prompt now says: if nothing matches, say so and offer options, and never put a different kind of food in the cart unless the user chooses it.
+3. **The judge reads named dishes from the dataset.** Run 2 showed that run 1's passes on #5 and #15 were wrong: neither city sells biryani, so whatever Genie ordered was a substitute, and the judge only caught substitutes for "a dessert". A dish named in the request now has to be the dish ordered, and when the user's city has none, ordering nothing passes, with the reason in the report (`scripts/eval/judge.ts`).
+
+Every run's report, with full transcripts, is in that run's `eval-results` artifact; the job log prints failed intents turn by turn.
 
 ## Deploy (Vercel + Neon)
 
