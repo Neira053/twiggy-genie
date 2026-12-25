@@ -469,6 +469,22 @@ describe("F1b. Group orders over HTTP", () => {
   });
 });
 
+describe("F1c. Support tickets over HTTP", () => {
+  it("needs a sign-in, files a ticket once, and keeps it to its owner", async () => {
+    expect((await api("/api/support/tickets")).status).toBe(401);
+    const token = await evalToken({ diet: "veg", allergens: [], city: "Bengaluru", budget: 2000 });
+    expect((await api("/api/support/tickets", { token, json: { category: "late", details: "late?" } })).status).toBe(
+      404,
+    ); // no orders
+    expect((await api("/api/support/tickets", { token, json: { category: "late", details: "x" } })).status).toBe(400); // too short
+    const general = await api("/api/support/tickets", { token, json: { category: "other", details: "App question" } });
+    expect(general.status).toBe(201);
+    expect((await api("/api/support/tickets", { token })).body.tickets).toHaveLength(1);
+    const stranger = await evalToken(VEG_BLR);
+    expect((await api("/api/support/tickets", { token: stranger })).body.tickets).toEqual([]);
+  });
+});
+
 describe("F2. Profile changes after items are in the cart", () => {
   async function signedIn(profile: Record<string, unknown>) {
     const res = await api("/api/auth/signup", {

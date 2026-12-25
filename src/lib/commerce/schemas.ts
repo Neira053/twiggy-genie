@@ -269,3 +269,55 @@ export const OrderOutput = z.object({
   simulation_speed: z.number(),
 });
 export type OrderOutput = z.infer<typeof OrderOutput>;
+
+// ---------- Customer support ----------
+
+export const SUPPORT_CATEGORIES = ["late", "missing_item", "wrong_item", "quality", "refund", "other"] as const;
+
+export const ReportIssueInput = z.object({
+  order_id: z
+    .string()
+    .optional()
+    .describe("The order the problem is about. If omitted, the user's latest order (none needed for 'other')."),
+  category: z
+    .enum(SUPPORT_CATEGORIES)
+    .describe(
+      "late, missing_item, wrong_item, quality (cold, spilled, tasted off), refund (the user asks for money back), or other.",
+    ),
+  details: z.string().trim().min(3).max(1000).describe("What the user said happened, in their words."),
+  dish_ids: z
+    .array(z.string())
+    .max(20)
+    .optional()
+    .describe("For missing_item or wrong_item: the dishes from the order the problem is about."),
+});
+export type ReportIssueInput = z.infer<typeof ReportIssueInput>;
+
+export const TicketOutput = z.object({
+  ticket_id: z.string(),
+  status: z.enum(["open", "resolved"]),
+  category: z.enum(SUPPORT_CATEGORIES),
+  details: z.string(),
+  order: z
+    .object({
+      order_id: z.string(),
+      restaurant_name: z.string(),
+      placed_at: z.string(),
+      status_when_reported: z.string(),
+    })
+    .nullable(),
+  dishes: z.array(z.object({ dish_id: z.string(), name: z.string() })),
+  created_at: z.string(),
+});
+export type TicketOutput = z.infer<typeof TicketOutput>;
+
+export const ReportIssueOutput = TicketOutput.extend({
+  already_reported: z
+    .boolean()
+    .describe("True when an open ticket for this order and problem already existed; this is that ticket."),
+  next_step: z.string(),
+});
+export type ReportIssueOutput = z.infer<typeof ReportIssueOutput>;
+
+export const ViewTicketsOutput = z.object({ tickets: z.array(TicketOutput) });
+export type ViewTicketsOutput = z.infer<typeof ViewTicketsOutput>;

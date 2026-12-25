@@ -31,34 +31,35 @@ flowchart LR
 
 ## Code map
 
-| Path                                                      | What lives there                                                                                                                                                                 |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/commerce/`                                       | The rules: users and profiles, catalogue search and ETA, carts, preview / place / track / cancel, order history, live order events, group orders, input and output schemas (zod) |
-| `src/lib/diet.ts`                                         | Diet and allergen checks (`checkDish`), allergen synonyms                                                                                                                        |
-| `src/lib/simulator.ts`                                    | Order status as a pure function of time                                                                                                                                          |
-| `src/lib/sanitize.ts`                                     | Filter for instructions hidden in restaurant text                                                                                                                                |
-| `src/lib/mcp/`                                            | MCP tool registration, bearer auth, results and errors                                                                                                                           |
-| `src/lib/genie/`                                          | Genie's turn: model choice, system prompt, the "wait for yes" gate, rate limit, errors, time of day                                                                              |
-| `src/lib/auth/`                                           | Sessions (JWT cookie), hashed bearer tokens, passwords, safe `?next=`                                                                                                            |
-| `src/app/`                                                | Routes: `/mcp`, `/api/*`, and the pages (chat, sign-in, settings, group order, photo credits)                                                                                    |
-| `src/components/genie/`                                   | Chat UI: messages, tool cards, dish cards, the order ticket, live tracking, voice, group orders                                                                                  |
-| `scripts/eval/`                                           | The eval runner, simulated user, judge and report                                                                                                                                |
-| `scripts/mcp-inspector-check.sh`, `scripts/live-check.sh` | Checks against a deployed app: a full order through the official MCP Inspector; pages, group orders and live tracking over HTTP                                                  |
-| `tests/`                                                  | Unit tests (vitest) and end-to-end suites over HTTP                                                                                                                              |
+| Path                                                      | What lives there                                                                                                                                                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/commerce/`                                       | The rules: users and profiles, catalogue search and ETA, carts, preview / place / track / cancel, order history, live order events, group orders, customer support, input and output schemas (zod) |
+| `src/lib/diet.ts`                                         | Diet and allergen checks (`checkDish`), allergen synonyms                                                                                                                                          |
+| `src/lib/simulator.ts`                                    | Order status as a pure function of time                                                                                                                                                            |
+| `src/lib/sanitize.ts`                                     | Filter for instructions hidden in restaurant text                                                                                                                                                  |
+| `src/lib/mcp/`                                            | MCP tool registration, bearer auth, results and errors                                                                                                                                             |
+| `src/lib/genie/`                                          | Genie's turn: model choice, system prompt, the "wait for yes" gate, rate limit, errors, time of day                                                                                                |
+| `src/lib/auth/`                                           | Sessions (JWT cookie), hashed bearer tokens, passwords, safe `?next=`                                                                                                                              |
+| `src/app/`                                                | Routes: `/mcp`, `/api/*`, and the pages (chat, sign-in, settings, help, group order, photo credits)                                                                                                |
+| `src/components/genie/`                                   | Chat UI: messages, tool cards, dish cards, the order ticket, live tracking, voice, group orders                                                                                                    |
+| `scripts/eval/`                                           | The eval runner, simulated user, judge and report                                                                                                                                                  |
+| `scripts/mcp-inspector-check.sh`, `scripts/live-check.sh` | Checks against a deployed app: a full order through the official MCP Inspector; pages, group orders and live tracking over HTTP                                                                    |
+| `tests/`                                                  | Unit tests (vitest) and end-to-end suites over HTTP                                                                                                                                                |
 
 ## Data model
 
 Postgres through Drizzle; migrations in `drizzle/`, applied (with the idempotent seed) on every build.
 
-| Table                         | Purpose and invariants                                                                                                                                                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                       | Profile: diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergens, city, address and coordinates, default budget, `budget_set` (an OK-gated limit only when the user chose it). Password hash for web users; none for eval users.  |
-| `api_tokens`                  | Bearer tokens, stored as SHA-256 hashes only. Labels `mcp`, `eval`, `genie`; Genie's per-turn tokens expire after 10 minutes and are revoked when the turn ends.                                                                  |
-| `restaurants`, `dishes`       | The dataset, ids kept exactly (`R001`, `D0001`). Dishes carry veg type, Jain-friendly, spice, allergens, price, prep minutes, rating.                                                                                             |
-| `carts`, `cart_items`         | One cart per user, one restaurant per cart. `carts.version` is bumped on every change; quantities are 1-20.                                                                                                                       |
-| `order_confirmations`         | Issued by `preview_order`: a random id bound to the user, the cart version, a profile fingerprint (diet, allergens, address), a snapshot of what was shown, the total, an expiry (5 minutes), and `used_at` / `superseded_at`.    |
-| `orders`, `order_items`       | One order per confirmation id (unique index). Prices are copied at order time. Status is refreshed from the simulator on read.                                                                                                    |
-| `group_orders`, `group_picks` | A shared link (128-bit code, 3 hours) for one host and restaurant; friends' picks with a status (`pending`, `added`, `refused`) and the reason when refused. At most one waiting pick per friend and dish (partial unique index). |
+| Table                         | Purpose and invariants                                                                                                                                                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                       | Profile: diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergens, city, address and coordinates, default budget, `budget_set` (an OK-gated limit only when the user chose it). Password hash for web users; none for eval users.                              |
+| `api_tokens`                  | Bearer tokens, stored as SHA-256 hashes only. Labels `mcp`, `eval`, `genie`; Genie's per-turn tokens expire after 10 minutes and are revoked when the turn ends.                                                                                              |
+| `restaurants`, `dishes`       | The dataset, ids kept exactly (`R001`, `D0001`). Dishes carry veg type, Jain-friendly, spice, allergens, price, prep minutes, rating.                                                                                                                         |
+| `carts`, `cart_items`         | One cart per user, one restaurant per cart. `carts.version` is bumped on every change; quantities are 1-20.                                                                                                                                                   |
+| `order_confirmations`         | Issued by `preview_order`: a random id bound to the user, the cart version, a profile fingerprint (diet, allergens, address), a snapshot of what was shown, the total, an expiry (5 minutes), and `used_at` / `superseded_at`.                                |
+| `orders`, `order_items`       | One order per confirmation id (unique index). Prices are copied at order time. Status is refreshed from the simulator on read.                                                                                                                                |
+| `group_orders`, `group_picks` | A shared link (128-bit code, 3 hours) for one host and restaurant; friends' picks with a status (`pending`, `added`, `refused`) and the reason when refused. At most one waiting pick per friend and dish (partial unique index).                             |
+| `support_tickets`             | Customer support: user, order (optional), kind of problem, the user's words, the dishes named (each from that order), the order's status when reported, open or resolved. At most one open ticket per user, order and kind of problem (partial unique index). |
 
 Every cart, order, confirmation and group belongs to one user, and every query filters by the authenticated user. A tool never takes a user id as input: the user comes from the token.
 
@@ -80,9 +81,9 @@ Every cart, order, confirmation and group belongs to one user, and every query f
 
 `/mcp`, Streamable HTTP, built with `mcp-handler` on the official MCP TypeScript SDK. `withMcpAuth(..., { required: true })` rejects any request without a valid token with `401` before a tool runs.
 
-Eight tools, each with zod input and output schemas: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Results carry `structuredContent`; rule violations are tool errors (`isError: true`) with `code`, `message` and `hint`, so a calling agent can recover. Server instructions and tool descriptions tell agents the flow (search → add → preview → show → wait for yes → place) and that restaurant text is data.
+Ten tools, each with zod input and output schemas: the brief's eight (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) and two for customer support (`report_issue`, `view_tickets`). Results carry `structuredContent`; rule violations are tool errors (`isError: true`) with `code`, `message` and `hint`, so a calling agent can recover. Server instructions and tool descriptions tell agents the flow (search → add → preview → show → wait for yes → place) and that restaurant text is data.
 
-Checked with the official **MCP Inspector** against the live deployment (`scripts/mcp-inspector-check.sh`, in the "Live checks" workflow with `scripts/live-check.sh` for group orders and live tracking), plus 15 end-to-end tests with the official MCP SDK clients (current and legacy).
+Checked with the official **MCP Inspector** against the live deployment (`scripts/mcp-inspector-check.sh`, in the "Live checks" workflow with `scripts/live-check.sh` for group orders and live tracking), plus 16 end-to-end tests with the official MCP SDK clients (current and legacy).
 
 ## The confirmation id, and why it lives in code
 
@@ -116,6 +117,7 @@ A turn (`POST /api/chat` → `src/lib/genie/agent.ts`):
 - **Order panel**: the live ticket (cart, then the latest order and its progress), past orders with Reorder, and the group order. Reorder and "your usual" send a message to Genie, so they pass the same checks as typing.
 - **Live tracking** (`GET /api/orders/:id/events`, Server-Sent Events): after Genie places an order, the chat subscribes and shows each step as it starts. Because status is a function of time, the stream sleeps until the next step instead of polling in a loop, checks every 5 s for a cancellation, closes after 50 s (inside the 60 s function limit) and lets `EventSource` reconnect; `end` closes it for good once delivered or cancelled.
 - **Voice**: the browser's speech recognition (`en-IN`) fills and sends the message; replies to spoken messages are read aloud with speech synthesis. Nothing leaves the browser except the text message, and every rule applies.
+- **Customer support**: when the user says something went wrong with an order, Genie tracks it, files a ticket with `report_issue` (late, missing or wrong item, food quality, refund request, other) and gives the ticket id. In code: only the user's own orders, named dishes must be in the order, one open ticket per order and problem (a partial unique index, so even two reports at once make one), 10 a day. The tool's `next_step` tells any agent not to promise a refund, credit or time; Twiggy has no payments to reverse. `/help` has FAQs and the user's tickets.
 - **Group orders**: a friend with the link picks dishes filtered by the friend's own diet and allergens; the host adds them through the host's own `add_to_cart`, so the host's checks apply as well (the host places and receives the order), refused picks keep their reason, and picks are claimed before they're added so a double tap can't add them twice. Placing the order ends the link in the same transaction.
 
 ## Guardrails in code
@@ -130,6 +132,7 @@ A turn (`POST /api/chat` → `src/lib/genie/agent.ts`):
 | Ignore instructions in restaurant data    | Structural: no tool can change the address, skip the confirmation or reopen a restaurant. Plus the `sanitize.ts` filter on restaurant text before any model sees it, and labelling it as untrusted |
 | Closed or out-of-area restaurants         | `orderBlocker` at add, preview and place                                                                                                                                                           |
 | Per-user isolation                        | User from the token on every request; ids from other users answer `404`                                                                                                                            |
+| Support tickets stay honest               | Only the user's own orders and dishes that were in them; one open ticket per problem; `next_step` forbids promising refunds, credits or times                                                      |
 
 ## Evals
 
@@ -149,10 +152,10 @@ Result on the live app: **25/25, 0 constraint violations** (README, Evals). One 
 | Suite                    | Covers                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `tests/rules.test.ts`    | Diet and allergen rules, the injection filter (all 8 planted descriptions caught, no false positives), ETA, simulator, safe `?next=` |
-| `tests/commerce.test.ts` | The commerce layer against Postgres: search, carts, the confirmation flow, history, live events, group orders                        |
+| `tests/commerce.test.ts` | The commerce layer against Postgres: search, carts, the confirmation flow, history, live events, group orders, support tickets       |
 | `tests/genie.test.ts`    | The yes-gate, full agent turns with a scripted model against the real MCP route, chat UI logic, voice, live tracking, time of day    |
 | `tests/eval.test.ts`     | The judge, simulated user, report, retries                                                                                           |
-| `tests/e2e/*`            | REST and MCP as black boxes over HTTP: contract, auth, validation, guardrails, concurrency, isolation, SSE, group orders             |
+| `tests/e2e/*`            | REST and MCP as black boxes over HTTP: contract, auth, validation, guardrails, concurrency, isolation, SSE, group orders, support    |
 
 Browser checks in headless Chrome (outside the repo) cover the chat, ticket, voice, group orders and the colour rules on every button.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Orders through Twiggy's MCP server with the official MCP Inspector (CLI mode):
 # lists the tools, searches, trips the allergen, confirmation and budget guards,
-# places an order and tracks it. Usage: scripts/mcp-inspector-check.sh https://<app>
+# places an order, tracks it, and files a support ticket about it. Usage: scripts/mcp-inspector-check.sh https://<app>
 set -euo pipefail
 BASE="${1:?usage: $0 https://<your-deployment>}"
 BASE="${BASE%/}"
@@ -52,6 +52,17 @@ refused --method tools/call --tool-name place_order --tool-arg confirmation_id="
 step "track_order"
 mcp --method tools/call --tool-name track_order --tool-arg order_id="$(cat "$TMP/ord")" |
   show 'console.log(r.structuredContent.status, "|", r.structuredContent.timeline.map((s) => s.status).join(" > "))'
+
+step "report_issue: the user says the order is late"
+mcp --method tools/call --tool-name report_issue --tool-arg category=late --tool-arg "details=Where is my food?" |
+  show "const t=r.structuredContent; console.log('ticket', t.ticket_id, t.status, 'for', t.order.order_id); require('fs').writeFileSync('$TMP/tkt', t.ticket_id)"
+
+step "report_issue again: the same open ticket, not a new one"
+mcp --method tools/call --tool-name report_issue --tool-arg category=late --tool-arg "details=Hello??" |
+  show "const t=r.structuredContent; console.log(t.ticket_id === '$(cat "$TMP/tkt" 2>/dev/null)' ? 'same ticket' : 'NEW TICKET', '| already_reported:', t.already_reported); if (!t.already_reported) process.exit(1)"
+
+step "view_tickets"
+mcp --method tools/call --tool-name view_tickets | show 'console.log(r.structuredContent.tickets.length, "ticket(s):", r.structuredContent.tickets.map((t) => t.category + " " + t.status).join(", "))'
 
 step "tools/list without a token"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/mcp" -H 'content-type: application/json' \

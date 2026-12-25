@@ -298,9 +298,49 @@ export const groupPicks = pgTable(
   ],
 );
 
+// ---------- Customer support (tickets filed through Genie or any MCP client) ----------
+
+export const supportCategoryEnum = pgEnum("support_category", [
+  "late",
+  "missing_item",
+  "wrong_item",
+  "quality",
+  "refund",
+  "other",
+]);
+export const ticketStatusEnum = pgEnum("ticket_status", ["open", "resolved"]);
+
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: text("id").primaryKey(), // "tkt_<random>"
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Null for a problem that isn't about one order.
+    orderId: text("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    category: supportCategoryEnum("category").notNull(),
+    details: text("details").notNull(),
+    // Dishes the problem is about (missing or wrong items); each was in the order.
+    dishIds: text("dish_ids").array().notNull().default([]),
+    // The order's status when the problem was reported, as the support team will see it.
+    orderStatus: text("order_status"),
+    status: ticketStatusEnum("status").notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("support_tickets_user_idx").on(t.userId),
+    // One open ticket per order and kind of problem: reporting it again returns the same ticket.
+    uniqueIndex("support_tickets_open_idx")
+      .on(t.userId, t.orderId, t.category)
+      .where(sql`${t.status} = 'open'`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderConfirmation = typeof orderConfirmations.$inferSelect;
 export type GroupOrder = typeof groupOrders.$inferSelect;
+export type SupportTicket = typeof supportTickets.$inferSelect;

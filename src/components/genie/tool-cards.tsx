@@ -12,13 +12,16 @@ import type {
   GetMenuOutput,
   OrderOutput,
   PreviewOrderOutput,
+  ReportIssueOutput,
   SearchRestaurantsOutput,
+  TicketOutput,
+  ViewTicketsOutput,
 } from "@/lib/commerce/schemas";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DishCard, Rating } from "./dish-card";
-import { plural, rupees } from "./format";
+import { plural, rupees, shortDate, TICKET_LABEL } from "./format";
 import { Note } from "./note";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
@@ -226,6 +229,48 @@ function RefusalCard({ output }: { output: unknown }) {
   );
 }
 
+/** What a ticket is about, in one line: "Missing item: 1 × Medu Vada, Chaat Hub 1 order". */
+function ticketSubject(t: TicketOutput): string {
+  const dishes = t.dishes.map((d) => d.name).join(", ");
+  const order = t.order ? `${t.order.restaurant_name} order` : "";
+  return [TICKET_LABEL[t.category], [dishes, order].filter(Boolean).join(", ")].filter(Boolean).join(": ");
+}
+
+function TicketCard({ data }: { data: ReportIssueOutput }) {
+  return (
+    <Panel className="flex items-start justify-between gap-4">
+      <div className="min-w-0 space-y-1">
+        <h3 className="font-display text-[15px] font-semibold">Support ticket {data.ticket_id}</h3>
+        <p>{ticketSubject(data)}</p>
+        <p className="text-xs text-pencil">&ldquo;{data.details}&rdquo;</p>
+        {data.already_reported && (
+          <p className="text-xs text-pencil">You reported this already; it&apos;s the same ticket.</p>
+        )}
+      </div>
+      <Stamp className="mt-1 shrink-0 text-xs">Logged</Stamp>
+    </Panel>
+  );
+}
+
+function TicketsCard({ data }: { data: ViewTicketsOutput }) {
+  if (data.tickets.length === 0) return <Panel className="text-pencil">No support tickets yet.</Panel>;
+  return (
+    <Panel className="divide-y divide-dashed divide-line py-1">
+      {data.tickets.map((t) => (
+        <div key={t.ticket_id} className="flex items-baseline justify-between gap-3 py-2">
+          <div className="min-w-0">
+            <p className="font-medium">{ticketSubject(t)}</p>
+            <p className="text-xs text-pencil">
+              {t.ticket_id}, {shortDate(t.created_at)}
+            </p>
+          </div>
+          <Badge className="capitalize">{t.status}</Badge>
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
 // ---------- Dispatcher ----------
 
 /** The friendly card for a finished tool call, or null when the trace alone is enough. */
@@ -246,6 +291,10 @@ export function ToolCard({ toolName, output, failed }: { toolName: string; outpu
     case "track_order":
     case "cancel_order":
       return <OrderCard data={data as OrderOutput} />;
+    case "report_issue":
+      return <TicketCard data={data as ReportIssueOutput} />;
+    case "view_tickets":
+      return <TicketsCard data={data as ViewTicketsOutput} />;
     default:
       return null;
   }
@@ -261,4 +310,6 @@ export const TOOL_ACTIVITY: Record<string, string> = {
   place_order: "Placing your order",
   track_order: "Checking on your order",
   cancel_order: "Cancelling",
+  report_issue: "Logging your problem with support",
+  view_tickets: "Looking up your support tickets",
 };

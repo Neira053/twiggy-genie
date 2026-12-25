@@ -30,6 +30,7 @@ code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
 page=$(curl -s "$BASE/login")
 [[ "$page" == *'theme-color" content="#fedb71"'* ]] && pass "new palette is live (yellow browser bar)" || fail "theme colour"
 [[ "$page" == *"bg-honey"* ]] && pass "yellow panel on sign-in" || fail "panel colour"
+[[ "$(curl -s "$BASE/help")" == *"How do I order?"* ]] && pass "the Help page answers questions" || fail "help page"
 code=$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/group/some-code")
 [[ "$code" == *"/login?next=%2Fgroup%2Fsome-code" ]] && pass "a group link sends you to sign in and back" || fail "group redirect: $code"
 

@@ -114,6 +114,9 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
           <Button asChild variant="ghost" size="sm">
             <Link href="/settings">Settings</Link>
           </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/help">Help</Link>
+          </Button>
           <Button variant="ghost" size="sm" onClick={signOut}>
             Sign out
           </Button>

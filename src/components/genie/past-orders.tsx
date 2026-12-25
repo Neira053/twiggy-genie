@@ -4,7 +4,7 @@ import { RotateCcwIcon } from "lucide-react";
 import type { OrderOutput } from "@/lib/commerce/schemas";
 import { buttonVariants } from "@/components/ui/button";
 import { useChatActions } from "./chat-actions";
-import { rupees } from "./format";
+import { rupees, shortDate } from "./format";
 import { hasItems, type Ticket } from "./order-ticket";
 
 const STATUS: Record<OrderOutput["status"], string> = {
@@ -15,9 +15,6 @@ const STATUS: Record<OrderOutput["status"], string> = {
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
 };
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 export const itemsLine = (order: OrderOutput) => order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ");
 

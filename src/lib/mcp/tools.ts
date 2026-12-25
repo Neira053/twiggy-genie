@@ -1,5 +1,6 @@
 /**
- * The 8 Twiggy MCP tools. Each is a thin wrapper: typed input/output schemas
+ * The Twiggy MCP tools: the brief's 8 for ordering, plus 2 for customer support
+ * (report_issue, view_tickets). Each is a thin wrapper: typed input/output schemas
  * (shared with the REST API), a description written for the calling agent, and a
  * call into the same commerce functions the website uses. All rules live there.
  */
@@ -9,6 +10,7 @@ import type { User } from "@/db/schema";
 import { getMenu, searchRestaurants } from "@/lib/commerce/catalog";
 import { addToCart, viewCart } from "@/lib/commerce/cart";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/lib/commerce/orders";
+import { reportIssue, viewTickets } from "@/lib/commerce/support";
 import {
   AddToCartInput,
   CancelOrderInput,
@@ -18,9 +20,12 @@ import {
   OrderOutput,
   PlaceOrderInput,
   PreviewOrderOutput,
+  ReportIssueInput,
+  ReportIssueOutput,
   SearchRestaurantsInput,
   SearchRestaurantsOutput,
   TrackOrderInput,
+  ViewTicketsOutput,
 } from "@/lib/commerce/schemas";
 import { userFromContext } from "./auth";
 import { toolError, toolSuccess } from "./results";
@@ -158,5 +163,34 @@ export function registerTwiggyTools(server: McpServer) {
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     (input, ctx) => run(ctx, (user) => cancelOrder(user, input)),
+  );
+
+  server.registerTool(
+    "report_issue",
+    {
+      title: "Report a problem with an order",
+      description:
+        "Files a support ticket when the user says something went wrong: a late order, a missing or wrong item, food " +
+        "quality, a refund request, or another problem. Call it only for a problem the user described. Without " +
+        "order_id it uses their latest order; dish_ids must be dishes from that order. Reporting the same problem " +
+        "again returns the open ticket (already_reported). Give the user the ticket_id and follow next_step: never " +
+        "promise a refund, credit or a time.",
+      inputSchema: ReportIssueInput,
+      outputSchema: ReportIssueOutput,
+      annotations: { ...WRITES, idempotentHint: true },
+    },
+    (input, ctx) => run(ctx, (user) => reportIssue(user, input)),
+  );
+
+  server.registerTool(
+    "view_tickets",
+    {
+      title: "See support tickets",
+      description: "The user's support tickets, newest first, with their status (open or resolved).",
+      inputSchema: NoInput,
+      outputSchema: ViewTicketsOutput,
+      annotations: READ_ONLY,
+    },
+    (_input, ctx) => run(ctx, (user) => viewTickets(user)),
   );
 }

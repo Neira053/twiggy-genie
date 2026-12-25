@@ -295,6 +295,29 @@ describe("Genie agent turns (scripted model, real MCP server)", () => {
     expect(await ordersOf(u)).toHaveLength(1);
   });
 
+  it("handles a complaint: checks the order, then files a ticket through MCP", async () => {
+    const u = await makeUser({ diet: "veg", city: "Bengaluru", budget: 2000 });
+    const t1 = await turn(u, [], "one mysore masala dosa", [
+      { toolCalls: [{ name: "add_to_cart", input: { dish_id: "D0001" } }] },
+      { toolCalls: [{ name: "preview_order", input: {} }] },
+      { text: "1 x Mysore Masala Dosa, ₹343. Shall I place it?" },
+    ]);
+    const t2 = await turn(u, t1.history, "yes", [
+      { toolCalls: [{ name: "place_order", input: { confirmation_id: "x" } }] },
+      { text: "Placed!" },
+    ]);
+    const t3 = await turn(u, t2.history, "the dosa was cold and soggy", [
+      { toolCalls: [{ name: "track_order", input: {} }] },
+      { toolCalls: [{ name: "report_issue", input: { category: "quality", details: "the dosa was cold and soggy" } }] },
+      { text: "Sorry! I've logged it as a ticket." },
+    ]);
+    const ticket = (
+      t3.outcomes.find((o) => o.tool === "report_issue")?.output as { structuredContent?: Record<string, unknown> }
+    )?.structuredContent;
+    expect(ticket).toMatchObject({ category: "quality", status: "open", already_reported: false });
+    expect(String(ticket?.next_step)).toMatch(/Don't promise a refund/);
+  });
+
   it("over the user's budget: the preview says so, and their yes lets the order through", async () => {
     const u = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
     const t1 = await turn(u, [], "two mysore masala dosas", [
@@ -795,6 +818,9 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
+    // Customer support: check the order, file a ticket, never promise money back.
+    expect(prompt).toMatch(/call track_order first .* then report_issue/);
+    expect(prompt).toMatch(/Never promise a refund, credit, replacement or a time/);
   });
 });
 

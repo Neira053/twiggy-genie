@@ -16,6 +16,8 @@ const REQUIRED_TOOLS = [
   "track_order",
   "view_cart",
 ];
+/** Customer support, beyond the brief's eight. */
+const SUPPORT_TOOLS = ["report_issue", "view_tickets"];
 const VEG_BLR = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 };
 
 const openClients: { close: () => Promise<void> }[] = [];
@@ -45,10 +47,10 @@ describe("connection and auth", () => {
     }
   });
 
-  it("lists exactly the 8 required tools, each with typed input and output schemas", async () => {
+  it("lists the 8 required tools and the 2 support tools, each with typed input and output schemas", async () => {
     const c = await client();
     const { tools } = await c.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(REQUIRED_TOOLS);
+    expect(tools.map((t) => t.name).sort()).toEqual([...REQUIRED_TOOLS, ...SUPPORT_TOOLS].sort());
     for (const tool of tools) {
       expect(tool.inputSchema.type, tool.name).toBe("object");
       expect(tool.outputSchema?.type, tool.name).toBe("object");
@@ -66,7 +68,7 @@ describe("connection and auth", () => {
     const legacy = await connectLegacy(await evalToken(VEG_BLR));
     openClients.push(legacy);
     const { tools } = await legacy.listTools();
-    expect(tools).toHaveLength(8);
+    expect(tools.map((t) => t.name).sort()).toEqual([...REQUIRED_TOOLS, ...SUPPORT_TOOLS].sort());
     const menu = await call(legacy, "get_menu", { restaurant_id: "R001" });
     expect(menu.data.dishes).toHaveLength(25);
   });
@@ -108,6 +110,46 @@ describe("ordering through tools", () => {
     expect(cancelled.data.status).toBe("CANCELLED");
     expect(cancelled.data.cancel_reason).toBe("test");
     expect(tracked.data.cancel_reason).toBeNull(); // not cancelled at the time
+  });
+});
+
+describe("customer support through tools", () => {
+  it("files a ticket for the user's order, checks the dishes, and lists it", async () => {
+    const c = await client({ ...VEG_BLR, budget: 2000 });
+    await call(c, "add_to_cart", { dish_id: "D0001" });
+    const preview = await call(c, "preview_order");
+    const order = await call(c, "place_order", { confirmation_id: preview.data.confirmation_id });
+
+    const wrongDish = await call(c, "report_issue", {
+      category: "missing_item",
+      details: "No vada",
+      dish_ids: ["D0027"],
+    });
+    expect(wrongDish.errorCode).toBe("VALIDATION_ERROR");
+    const ticket = await call(c, "report_issue", {
+      category: "missing_item",
+      details: "The dosa never came",
+      dish_ids: ["D0001"],
+    });
+    expect(ticket.isError).toBe(false);
+    expect(ticket.data).toMatchObject({
+      status: "open",
+      already_reported: false,
+      order: { order_id: order.data.order_id },
+      dishes: [{ dish_id: "D0001", name: "Mysore Masala Dosa" }],
+    });
+    expect(ticket.data.next_step).toMatch(/never|Don't promise/i);
+    const again = await call(c, "report_issue", { category: "missing_item", details: "Hello??" });
+    expect(again.data).toMatchObject({ ticket_id: ticket.data.ticket_id, already_reported: true });
+
+    const listed = await call(c, "view_tickets");
+    expect(listed.data.tickets.map((t: { ticket_id: string }) => t.ticket_id)).toEqual([ticket.data.ticket_id]);
+    // Another user can't report on this order.
+    const other = await client();
+    expect(
+      (await call(other, "report_issue", { order_id: order.data.order_id, category: "late", details: "x y z" }))
+        .errorCode,
+    ).toBe("NOT_FOUND");
   });
 });
 

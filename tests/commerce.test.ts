@@ -13,6 +13,7 @@ import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
 import { orderHistory } from "@/lib/commerce/history";
+import { reportIssue, TICKETS_PER_DAY, viewTickets } from "@/lib/commerce/support";
 import { addPicksToCart, closeGroups, currentGroup, pickDish, startGroup, viewGroup } from "@/lib/commerce/groups";
 import { checkDish } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
@@ -742,5 +743,67 @@ describe("group orders", () => {
       "GROUP_CLOSED",
     );
     expect(await errorCode(() => viewGroup(friend, "not-a-real-code"))).toBe("NOT_FOUND");
+  });
+});
+
+// ---------- Customer support ----------
+
+describe("support tickets", () => {
+  async function userWithOrder() {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru" });
+    await addToCart(user, { dish_id: "D0001", quantity: 1 });
+    const { confirmation_id } = await previewOrder(user);
+    const order = await placeOrder(user, { confirmation_id });
+    return { user, order };
+  }
+
+  it("is about the user's own order, the latest one unless they say", async () => {
+    const nobody = await makeUser({ diet: "veg", city: "Bengaluru" });
+    expect(await errorCode(() => reportIssue(nobody, { category: "late", details: "where is it" }))).toBe("NOT_FOUND");
+    const general = await reportIssue(nobody, { category: "other", details: "The app logged me out" });
+    expect(general).toMatchObject({ order: null, status: "open", already_reported: false });
+
+    const { user, order } = await userWithOrder();
+    const late = await reportIssue(user, { category: "late", details: "It's been ages" });
+    expect(late.ticket_id).toMatch(/^tkt_[\w-]{8}$/);
+    expect(late.order).toMatchObject({
+      order_id: order.order_id,
+      restaurant_name: "Chaat Hub 1",
+      status_when_reported: "PLACED",
+    });
+    expect(late.next_step).toMatch(/about \d+ min away/);
+    // Someone else's order is invisible.
+    const stranger = await makeUser({ diet: "veg", city: "Bengaluru" });
+    expect(
+      await errorCode(() => reportIssue(stranger, { order_id: order.order_id, category: "late", details: "mine?" })),
+    ).toBe("NOT_FOUND");
+  });
+
+  it("returns the open ticket when the same problem is reported again", async () => {
+    const { user } = await userWithOrder();
+    const first = await reportIssue(user, { category: "quality", details: "Cold food" });
+    const again = await reportIssue(user, { category: "quality", details: "Still cold!" });
+    expect(again).toMatchObject({ ticket_id: first.ticket_id, already_reported: true, details: "Cold food" });
+    const refund = await reportIssue(user, { category: "refund", details: "I want my money back" });
+    expect(refund.ticket_id).not.toBe(first.ticket_id);
+    expect(refund.next_step).toMatch(/Refunds can't be issued from chat/);
+    expect(refund.next_step).toMatch(/Don't promise a refund/);
+    const { tickets } = await viewTickets(user);
+    expect(tickets.map((t) => t.category)).toEqual(["refund", "quality"]); // newest first
+  });
+
+  it("only names dishes that were in the order", async () => {
+    const { user } = await userWithOrder();
+    expect(
+      await errorCode(() => reportIssue(user, { category: "missing_item", details: "No vada", dish_ids: ["D0027"] })),
+    ).toBe("VALIDATION_ERROR");
+    const missing = await reportIssue(user, { category: "missing_item", details: "Dosa missing", dish_ids: ["d1"] });
+    expect(missing.dishes).toEqual([{ dish_id: "D0001", name: "Mysore Masala Dosa" }]);
+  });
+
+  it("caps tickets per day", async () => {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru" });
+    for (let i = 0; i < TICKETS_PER_DAY; i++) await reportIssue(user, { category: "other", details: `issue ${i}` });
+    expect(await errorCode(() => reportIssue(user, { category: "other", details: "one more" }))).toBe("RATE_LIMITED");
   });
 });
