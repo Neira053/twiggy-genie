@@ -22,7 +22,8 @@ import {
   genieModelRoute,
   genieProviderOptions,
 } from "@/lib/genie/model";
-import { awaitingConfirmation, chatErrorText } from "@/components/genie/chat-state";
+import { awaitingConfirmation, chatErrorText, replyText } from "@/components/genie/chat-state";
+import { speakableText, voiceErrorText } from "@/components/genie/voice";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
@@ -670,5 +671,40 @@ describe("order history in Genie's instructions", () => {
       ],
     };
     expect(reorderText(o as never)).toBe("Reorder from Dosa Cafe 21: 2 × Masala Dosa, 1 × Filter Coffee");
+  });
+});
+
+describe("voice ordering", () => {
+  it("reads Genie's reply as plain words", () => {
+    expect(speakableText("Try the **Rasmalai** for ₹140. Want me to add 2 × Rasmalai?")).toBe(
+      "Try the Rasmalai for 140 rupees. Want me to add 2 Rasmalai?",
+    );
+    expect(speakableText("Total ₹1,250.50 from [Sweet Corner](https://x.test), _about_ 30 min")).toBe(
+      "Total 1,250.50 rupees from Sweet Corner, about 30 min",
+    );
+    expect(speakableText("- Dosa\n- Idli\n\n```json\n{}\n```")).toBe("Dosa Idli");
+    expect(speakableText("   ")).toBe("");
+  });
+
+  it("explains a failed mic in plain words, and stays quiet when you stopped it", () => {
+    expect(voiceErrorText("aborted")).toBeNull();
+    expect(voiceErrorText("not-allowed")).toMatch(/Allow it for this site/);
+    expect(voiceErrorText("service-not-allowed")).toMatch(/Allow it for this site/);
+    expect(voiceErrorText("no-speech")).toMatch(/didn't hear anything/);
+    expect(voiceErrorText("audio-capture")).toMatch(/No microphone/);
+    expect(voiceErrorText("something-new")).toMatch(/type your order instead/);
+  });
+
+  it("speaks all of a reply's words and none of its tool cards", () => {
+    const reply = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Looking now." },
+        { type: "tool-search_restaurants", toolCallId: "c1", state: "output-available", input: {}, output: {} },
+        { type: "text", text: " Want the dosa? " },
+      ],
+    } as unknown as UIMessage;
+    expect(replyText(reply)).toBe("Looking now. Want the dosa?");
   });
 });

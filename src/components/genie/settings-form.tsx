@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ArrowLeftIcon, CopyIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronDownIcon, CopyIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -130,7 +130,11 @@ function ProfileCard({ profile }: { profile: Profile }) {
   );
 }
 
-function McpCard({ mcpUrl }: { mcpUrl: string }) {
+/**
+ * Connecting Claude Desktop, Cursor or another MCP client to your account. Most
+ * people never need it, so it stays folded into one line until tapped.
+ */
+function ConnectAssistant({ mcpUrl }: { mcpUrl: string }) {
   const [token, setToken] = useState<string | null>(null);
 
   async function createToken() {
@@ -145,19 +149,21 @@ function McpCard({ mcpUrl }: { mcpUrl: string }) {
   );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Use Twiggy from other assistants</CardTitle>
-        <CardDescription>
-          Connect Claude Desktop, Cursor or any MCP client to <code className="font-medium text-ink">{mcpUrl}</code>{" "}
-          with a personal token. Creating a new token turns off the old one.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <details className="group px-1 text-sm">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        Connect another AI assistant
+        <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="mt-3 space-y-3 rounded-xl border border-line bg-card p-4 shadow-sm">
+        <p className="text-pencil">
+          Order from Claude Desktop, Cursor or any MCP client: point it at{" "}
+          <code className="font-medium text-ink">{mcpUrl}</code> with a personal token. Creating a new token turns off
+          the old one.
+        </p>
         <Button onClick={createToken}>{token ? "Create a new token" : "Create token"}</Button>
         {token && (
           <>
-            <p className="text-sm text-muted-foreground">Copy it now; it won&apos;t be shown again.</p>
+            <p className="text-muted-foreground">Copy it now; it won&apos;t be shown again.</p>
             <div className="flex items-center gap-2">
               <code className="flex-1 truncate rounded-md bg-muted px-2 py-1.5 text-xs">{token}</code>
               <Button
@@ -172,11 +178,11 @@ function McpCard({ mcpUrl }: { mcpUrl: string }) {
           </>
         )}
         <div className="space-y-1">
-          <p className="text-sm font-medium">Cursor (~/.cursor/mcp.json)</p>
+          <p className="font-medium">Cursor (~/.cursor/mcp.json)</p>
           <pre className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{cursorConfig}</pre>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </details>
   );
 }
 
@@ -192,7 +198,7 @@ export function SettingsForm({ profile, mcpUrl }: { profile: Profile; mcpUrl: st
         </Button>
       </header>
       <ProfileCard profile={profile} />
-      <McpCard mcpUrl={mcpUrl} />
+      <ConnectAssistant mcpUrl={mcpUrl} />
       {/* Most dish photos are CC BY / CC BY-SA, which need their photographers credited. */}
       <footer className="px-1 text-xs text-pencil">
         Dish photos are from Wikimedia Commons, shared under free licences.{" "}

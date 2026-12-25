@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
-import { ArrowUpIcon, ChevronDownIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, ChevronDownIcon, MicIcon, SquareIcon, Volume2Icon } from "lucide-react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -21,7 +21,8 @@ import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
 import { Note } from "./note";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
-import { awaitingConfirmation, chatErrorText, CUT_SHORT_TEXT, MAX_MESSAGE_CHARS } from "./chat-state";
+import { awaitingConfirmation, chatErrorText, CUT_SHORT_TEXT, MAX_MESSAGE_CHARS, replyText } from "./chat-state";
+import { useVoice } from "./voice";
 
 const STARTERS = [
   "Something spicy under ₹300 that arrives in 30 minutes",
@@ -170,11 +171,16 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
   // A reply that ends early without you pressing stop was cut short by the server's time limit.
   const stoppedByYou = useRef(false);
   const [cutShort, setCutShort] = useState(false);
+  // When you ask by voice, Genie's reply is read aloud.
+  const spokenTurn = useRef(false);
+  const voice = useVoice((heard) => send(heard, true));
   const { messages, sendMessage, status, stop, error, regenerate } = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
-    onFinish: ({ isAbort, isDisconnect }) => {
+    onFinish: ({ message, isAbort, isDisconnect, isError }) => {
       if ((isAbort || isDisconnect) && !stoppedByYou.current) setCutShort(true);
       stoppedByYou.current = false;
+      if (spokenTurn.current && !isAbort && !isDisconnect && !isError) voice.speak(replyText(message));
+      spokenTurn.current = false;
     },
   });
   const [input, setInput] = useState("");
@@ -183,9 +189,12 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
 
   const conversation = useRef<StickToBottomContext>(null);
 
-  function send(text: string) {
+  function send(text: string, spoken = false) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
+    spokenTurn.current = spoken;
+    voice.stopSpeaking();
+    voice.clearError();
     setCutShort(false);
     void sendMessage({ text: trimmed });
     setInput("");
@@ -251,20 +260,53 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
                 </Button>
               </Note>
             )}
+            {voice.error && (
+              <Note role="alert" className="px-3 py-2 text-sm">
+                {voice.error}
+              </Note>
+            )}
+            {voice.speaking && (
+              <p className="flex items-center gap-2 px-1 text-xs text-pencil" role="status">
+                <Volume2Icon className="size-3.5" aria-hidden /> Reading Genie&apos;s reply aloud
+                <Button size="sm" variant="ghost" className="h-7" onClick={voice.stopSpeaking}>
+                  Stop
+                </Button>
+              </p>
+            )}
             <form
               onSubmit={onSubmit}
               className="flex items-end gap-2 rounded-2xl border border-input bg-paper p-2 text-ink shadow-sm transition-colors focus-within:border-ink"
             >
               <Textarea
-                value={input}
+                value={voice.listening ? voice.heardSoFar : input}
+                readOnly={voice.listening}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="Tell Genie what you'd like to eat"
+                placeholder={
+                  voice.listening
+                    ? "Listening... say what you'd like to eat"
+                    : voice.canListen
+                      ? "Tell Genie what you'd like to eat, or tap the mic"
+                      : "Tell Genie what you'd like to eat"
+                }
                 aria-label="Message Genie"
                 maxLength={MAX_MESSAGE_CHARS}
                 className="max-h-40 min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
                 rows={1}
               />
+              {voice.canListen && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={voice.listening ? "default" : "outline"}
+                  disabled={busy}
+                  aria-pressed={voice.listening}
+                  aria-label={voice.listening ? "Stop listening and send" : "Speak to Genie"}
+                  onClick={voice.listening ? voice.stop : voice.start}
+                >
+                  <MicIcon className={cn("size-4", voice.listening && "animate-pulse")} />
+                </Button>
+              )}
               {busy ? (
                 <Button
                   type="button"

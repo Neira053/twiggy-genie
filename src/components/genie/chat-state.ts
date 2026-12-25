@@ -29,6 +29,14 @@ export function awaitingConfirmation(messages: UIMessage[]): boolean {
     .every((m) => isAffirmative(m.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")));
 }
 
+/** All the words of one reply, for reading it aloud (tool cards are left out). */
+export function replyText(message: UIMessage): string {
+  return message.parts
+    .map((p) => (p.type === "text" ? p.text.trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+}
+
 const DEFAULT_CHAT_ERROR = "Genie couldn't answer that. Your cart is unchanged.";
 
 /** Shown when a reply ends early without you pressing stop (the server's time limit). */
