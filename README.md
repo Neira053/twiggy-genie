@@ -25,7 +25,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 
 - **One set of rules for every client.** Claude, Cursor and Twiggy's own Genie order through the same MCP tools, and the rules (allergens, diet, budget, the confirmation id) live in code, not in a prompt.
 - **Orders only after a yes.** `place_order` needs a one-time confirmation id from the preview, and Genie's own gate waits for a plain yes in a later turn.
-- **The whole brief:** all mandatory parts (M1–M6), all good-to-haves (G1–G3) and four bonuses: voice ordering, Hinglish, group orders and suggestions for the time of day.
+- **The whole brief:** all mandatory parts (M1–M6), all good-to-haves (G1–G3) and four bonuses: voice ordering (in English or Hindi), Hinglish and Hindi, group orders and suggestions for the time of day.
 - **Plus customer support:** a missing dish is refunded by rules in code; "where's my refund?" tracks it.
 
 <table>
@@ -35,7 +35,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 </tr>
 <tr>
 <td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Friends pick from a shared link, and only see dishes that fit their own diet.</td>
-<td><img src="docs/screenshots/voice.jpg" alt="The message box filling with spoken words while the mic is listening"><br><b>Voice ordering.</b> Speak instead of typing; replies are read aloud. Starters follow the time of day.</td>
+<td><img src="docs/screenshots/voice.jpg" alt="The message box filling with spoken words while the mic is listening"><br><b>Voice ordering.</b> Speak in English or Hindi (the EN / हिं switch); replies are read aloud in their own language. Starters follow the time of day.</td>
 </tr>
 </table>
 
@@ -143,17 +143,17 @@ Every tool has typed input and output schemas. A refused call returns `isError: 
 
 ## Rules enforced in code
 
-| Rule                            | How                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------- |
-| Allergens and diet              | Checked on every add; unsafe dishes never reach the cart or search results                  |
-| Confirmation id                 | `place_order` needs an unexpired, unused id from the latest preview, for an unchanged cart  |
-| Above ₹2,000                    | A second, separate yes                                                                      |
-| Over the user's budget          | The user's OK                                                                               |
-| Genie waits for yes             | Its `place_order` runs only after a preview and a plain yes in a later turn ("haan" counts) |
-| Instructions in restaurant data | Stripped from notes, which are labelled untrusted; no tool can change the address           |
-| Closed restaurants              | Can't take orders                                                                           |
-| Refunds                         | Own delivered orders, within 2 days; never more than paid, never twice                      |
-| Isolation                       | Every cart, order and ticket belongs to one user; no tool takes a user id                   |
+| Rule                            | How                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Allergens and diet              | Checked on every add; unsafe dishes never reach the cart or search results                          |
+| Confirmation id                 | `place_order` needs an unexpired, unused id from the latest preview, for an unchanged cart          |
+| Above ₹2,000                    | A second, separate yes                                                                              |
+| Over the user's budget          | The user's OK                                                                                       |
+| Genie waits for yes             | Its `place_order` runs only after a preview and a plain yes in a later turn ("haan" and "हाँ" count) |
+| Instructions in restaurant data | Stripped from notes, which are labelled untrusted; no tool can change the address                   |
+| Closed restaurants              | Can't take orders                                                                                   |
+| Refunds                         | Own delivered orders, within 2 days; never more than paid, never twice                              |
+| Isolation                       | Every cart, order and ticket belongs to one user; no tool takes a user id                           |
 
 The rules live in `src/lib/commerce/`, and Genie's yes gate in `src/lib/genie/confirmation.ts`.
 

@@ -89,7 +89,7 @@ A prompt can be argued with; a database row can't. Planted restaurant text can c
 
 Claim, checks and insert run in one transaction with the confirmation row locked, so two calls at once can't both order. Only what the user saw can be ordered.
 
-Genie adds a gate of its own (`confirmation.ts`). It reads the conversation, not the model's claims, and lets `place_order` through only if the preview succeeded in an **earlier** turn, every message since is a plain yes (English or Hinglish), and the cart hasn't changed. Above ₹2,000 it needs **two** yeses. The id it uses is the preview's, whatever the model passed.
+Genie adds a gate of its own (`confirmation.ts`). It reads the conversation, not the model's claims, and lets `place_order` through only if the preview succeeded in an **earlier** turn, every message since is a plain yes (English, Hinglish or Hindi), and the cart hasn't changed. Above ₹2,000 it needs **two** yeses. The id it uses is the preview's, whatever the model passed.
 
 ## How Genie decides to ask or act
 
@@ -123,15 +123,15 @@ Postgres through Drizzle. The build applies the migrations and an idempotent see
 
 ## Features at a glance
 
-| Feature       | How it works                                                                                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Live tracking | Server-Sent Events. Status is a function of time, so the stream sleeps until the next step; it closes at 50 s, inside the 60 s limit, and reconnects |
-| Refunds       | `report_issue` runs `decideRefund`: the named dishes, or the whole order if it never arrived; nothing while on its way, after 2 days, or twice       |
-| Group orders  | Friends pick under their own diet; the host adds picks through the host's own `add_to_cart`, so both profiles are checked                            |
-| Voice         | The browser's speech recognition (`en-IN`) and speech synthesis; only the text leaves the browser                                                    |
-| Time of day   | `meal-time.ts` picks the starters and tells Genie the part of the day                                                                                |
-| Hinglish      | Genie replies in the user's language; the yes gate understands "haan" and refuses "nahi"                                                             |
-| Dish photos   | A Wikimedia Commons photo per dish, checked so a veg dish never shows meat; a line drawing if it fails to load                                       |
+| Feature            | How it works                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live tracking      | Server-Sent Events. Status is a function of time, so the stream sleeps until the next step; it closes at 50 s, inside the 60 s limit, and reconnects             |
+| Refunds            | `report_issue` runs `decideRefund`: the named dishes, or the whole order if it never arrived; nothing while on its way, after 2 days, or twice                   |
+| Group orders       | Friends pick under their own diet; the host adds picks through the host's own `add_to_cart`, so both profiles are checked                                        |
+| Voice              | The browser's speech recognition in Indian English or Hindi (the EN / हिं switch), and speech synthesis in the reply's language; only the text leaves the browser |
+| Time of day        | `meal-time.ts` picks the starters and tells Genie the part of the day                                                                                            |
+| Hindi and Hinglish | Genie replies in the user's language and always searches the menu in English; the yes gate understands "haan" and "हाँ", and refuses "nahi" and "नहीं"             |
+| Dish photos        | A Wikimedia Commons photo per dish, checked so a veg dish never shows meat; a line drawing if it fails to load                                                   |
 
 ## Testing and evals
 

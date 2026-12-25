@@ -308,7 +308,9 @@ export function GenieApp({
                 onKeyDown={onKeyDown}
                 placeholder={
                   voice.listening
-                    ? "Listening... say what you'd like to eat"
+                    ? voice.lang === "hi-IN"
+                      ? "Listening in Hindi... बोलिए, क्या खाना है"
+                      : "Listening... say what you'd like to eat"
                     : voice.canListen
                       ? "Tell Genie what you'd like to eat, or tap the mic"
                       : "Tell Genie what you'd like to eat"
@@ -318,6 +320,24 @@ export function GenieApp({
                 className="max-h-40 min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
                 rows={1}
               />
+              {voice.canListen && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  disabled={busy || voice.listening}
+                  aria-label={
+                    voice.lang === "hi-IN"
+                      ? "Mic language: Hindi. Switch to English"
+                      : "Mic language: English. Switch to Hindi"
+                  }
+                  title={voice.lang === "hi-IN" ? "The mic listens in Hindi" : "The mic listens in English"}
+                  onClick={voice.toggleLang}
+                  className="text-sm font-semibold"
+                >
+                  {voice.lang === "hi-IN" ? "हिं" : "EN"}
+                </Button>
+              )}
               {voice.canListen && (
                 <Button
                   type="button"

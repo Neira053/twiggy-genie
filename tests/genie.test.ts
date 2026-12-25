@@ -26,7 +26,7 @@ import { awaitingConfirmation, chatErrorText, placedOrderId, replyText } from "@
 import { appendUpdate, updateText } from "@/components/genie/live-tracking";
 import { pickStatusText } from "@/components/genie/group-picker";
 import type { OrderOutput } from "@/lib/commerce/schemas";
-import { speakableText, voiceErrorText } from "@/components/genie/voice";
+import { speakableText, speechLang, voiceErrorText } from "@/components/genie/voice";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
@@ -58,6 +58,14 @@ describe("isAffirmative", () => {
     "Okay fine",
     "that works",
     "haan chalega",
+    // Hindi, as the Hindi mic writes it
+    "हाँ",
+    "हां",
+    "जी हाँ",
+    "ठीक है",
+    "हाँ कर दो",
+    "हाँ, प्लीज़ ऑर्डर कर दो",
+    "ओके।",
   ])("treats %j as yes", (text) => expect(isAffirmative(text)).toBe(true));
   it.each([
     "no",
@@ -73,6 +81,12 @@ describe("isAffirmative", () => {
     "cancel it",
     "yes, add a coke",
     "",
+    "नहीं",
+    "रुको",
+    "हाँ लेकिन दो कर दो",
+    "हाँ पर पनीर हटा दो",
+    "मत करो",
+    "पनीर कितने का है?",
   ])("does not treat %j as yes", (text) => expect(isAffirmative(text)).toBe(false));
 });
 
@@ -223,6 +237,11 @@ describe("gate with UI messages (what the chat route receives)", () => {
   it("finds the preview and the yes after conversion", async () => {
     const decision = checkOrderConfirmation(await convertToModelMessages(history("yes")));
     expect(decision).toEqual({ allowed: true, confirmationId: "cnf_ui", highValue: false, overBudget: false });
+  });
+
+  it("takes a Hindi yes from the Hindi mic", async () => {
+    expect(checkOrderConfirmation(await convertToModelMessages(history("हाँ कर दो"))).allowed).toBe(true);
+    expect(checkOrderConfirmation(await convertToModelMessages(history("नहीं, रुको"))).allowed).toBe(false);
   });
 
   it("still blocks a non-yes reply after conversion", async () => {
@@ -758,6 +777,10 @@ describe("voice ordering", () => {
       "Total 1,250.50 rupees from Sweet Corner, about 30 min",
     );
     expect(speakableText("- Dosa\n- Idli\n\n```json\n{}\n```")).toBe("Dosa Idli");
+    // A Hindi reply says rupees in Hindi, and is read with a Hindi voice.
+    expect(speakableText("कुल **₹184** है। ऑर्डर कर दूँ?")).toBe("कुल 184 रुपये है। ऑर्डर कर दूँ?");
+    expect(speechLang("कुल 184 रुपये है")).toBe("hi-IN");
+    expect(speechLang("kuch spicy chahiye")).toBe("en-IN");
     expect(speakableText("   ")).toBe("");
   });
 
@@ -866,6 +889,9 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
+    // Language: Hindi gets Hindi, Hinglish gets Hinglish, and tools are always searched in English.
+    expect(prompt).toMatch(/Hindi in Devanagari .* gets Hindi in Devanagari/);
+    expect(prompt).toMatch(/Tool inputs are always in English.*"पनीर".*is searched as "paneer"/);
     // Customer support: check the order, file a ticket, ask which dish, say only what the rules decided.
     expect(prompt).toMatch(/call track_order first .* then report_issue/);
     expect(prompt).toMatch(/not_delivered \(marked delivered but never arrived\)/);

@@ -7,9 +7,24 @@
  * an ordinary chat message, so the same diet, allergen and "wait for yes" rules apply.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { hasDevanagari } from "@/lib/genie/language";
 
-/** Indian English, for both hearing and speaking. */
-export const VOICE_LANG = "en-IN";
+/** The mic listens in Indian English or Hindi; replies are spoken in their own language. */
+export type VoiceLang = "en-IN" | "hi-IN";
+export const VOICE_LANG: VoiceLang = "en-IN";
+const LANG_KEY = "twiggy.voice-lang";
+
+/** The voice to read a reply with: Hindi for Devanagari, Indian English otherwise. */
+export const speechLang = (text: string): VoiceLang => (hasDevanagari(text) ? "hi-IN" : "en-IN");
+
+/** The mic language chosen in this browser, if it can be read. */
+function savedLang(): VoiceLang {
+  try {
+    return localStorage.getItem(LANG_KEY) === "hi-IN" ? "hi-IN" : "en-IN";
+  } catch {
+    return VOICE_LANG;
+  }
+}
 
 // The Web Speech API isn't in TypeScript's DOM types yet; this is the part we use.
 type RecognitionAlternative = { transcript: string };
@@ -61,9 +76,10 @@ export function voiceErrorText(code: string): string | null {
 
 /**
  * Genie's reply as words to read aloud: markdown marks dropped, links read as their
- * text, "₹544" as "544 rupees" and "2 × Dosa" as "2 Dosa".
+ * text, "₹544" as "544 rupees" (or "544 रुपये" in Hindi) and "2 × Dosa" as "2 Dosa".
  */
 export function speakableText(markdown: string): string {
+  const rupees = hasDevanagari(markdown) ? "रुपये" : "rupees";
   return markdown
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]*)`/g, "$1")
@@ -71,7 +87,7 @@ export function speakableText(markdown: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}(?:#{1,6}|[-*+]|\d+\.)\s+/gm, "")
     .replace(/(\*\*|__|~~|\*|_)(.+?)\1/g, "$2")
-    .replace(/₹\s?(\d[\d,]*(?:\.\d+)?)/g, "$1 rupees")
+    .replace(/₹\s?(\d[\d,]*(?:\.\d+)?)/g, `$1 ${rupees}`)
     .replace(/\s×\s/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -94,6 +110,8 @@ export function useVoice(onHeard: (text: string) => void) {
   const [heardSoFar, setHeardSoFar] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  // Read in the browser only; the switch isn't rendered on the server, so there's nothing to mismatch.
+  const [lang, setLangState] = useState<VoiceLang>(() => (typeof window === "undefined" ? VOICE_LANG : savedLang()));
   const recognition = useRef<Recognition | null>(null);
   const onHeardRef = useRef(onHeard);
   useEffect(() => {
@@ -110,7 +128,7 @@ export function useVoice(onHeard: (text: string) => void) {
     if (!Recognition || recognition.current) return;
     stopSpeaking(); // Genie stops talking when you start
     const r = new Recognition();
-    r.lang = VOICE_LANG;
+    r.lang = lang;
     r.interimResults = true;
     r.continuous = false;
     r.maxAlternatives = 1;
@@ -141,7 +159,20 @@ export function useVoice(onHeard: (text: string) => void) {
       recognition.current = null;
       setError(voiceErrorText("start-failed"));
     }
-  }, [stopSpeaking]);
+  }, [lang, stopSpeaking]);
+
+  /** Switches the mic between English and Hindi, and remembers it in this browser. */
+  const toggleLang = useCallback(() => {
+    setLangState((current) => {
+      const next: VoiceLang = current === "hi-IN" ? "en-IN" : "hi-IN";
+      try {
+        localStorage.setItem(LANG_KEY, next);
+      } catch {
+        // Storage can be off (private mode); the choice then lasts until the page closes.
+      }
+      return next;
+    });
+  }, []);
 
   /** Stops listening; what was heard so far is still sent. */
   const stop = useCallback(() => recognition.current?.stop(), []);
@@ -152,9 +183,12 @@ export function useVoice(onHeard: (text: string) => void) {
     if (!s || !words) return;
     s.cancel();
     const utterance = new SpeechSynthesisUtterance(words);
-    utterance.lang = VOICE_LANG;
+    const replyLang = speechLang(words);
+    utterance.lang = replyLang;
     const voices = s.getVoices();
-    const voice = voices.find((v) => v.lang === VOICE_LANG) ?? voices.find((v) => v.lang.startsWith("en"));
+    const voice =
+      voices.find((v) => v.lang.replace("_", "-") === replyLang) ??
+      voices.find((v) => v.lang.startsWith(replyLang.slice(0, 2)));
     if (voice) utterance.voice = voice;
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
@@ -173,6 +207,8 @@ export function useVoice(onHeard: (text: string) => void) {
 
   return {
     canListen,
+    lang,
+    toggleLang,
     listening,
     heardSoFar,
     error,

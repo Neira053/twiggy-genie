@@ -20,104 +20,148 @@ export type GateDecision =
 
 // ---------- Is this message a plain "yes"? ----------
 
-// English and Hinglish confirmations, matched against the whole (short) message.
-const YES_PHRASES = [
-  "yes",
-  "yes please",
-  "yep",
-  "yeah",
-  "ya",
-  "yup",
-  "y",
-  "ok",
-  "okay",
-  "ok go",
-  "sure",
-  "confirm",
-  "confirmed",
-  "go ahead",
-  "go for it",
-  "place it",
-  "place the order",
-  "place order",
-  "order it",
-  "do it",
-  "proceed",
-  "sounds good",
-  "looks good",
-  "perfect",
-  "correct",
-  "absolutely",
-  "done",
-  "alright",
-  "all right",
-  "fine",
-  "that's fine",
-  "thats fine",
-  "that is fine",
-  "it's fine",
-  "fine by me",
-  "fine with me",
-  "that's ok",
-  "that's okay",
-  "that works",
-  "works for me",
-  "all good",
-  "agreed",
-  "deal",
-  "yes go ahead",
-  "yes place it",
-  "yes confirm",
-  "yes place the order",
-  "yes order it",
-  "yes i confirm",
-  "i confirm",
-  "please place it",
-  "haan",
-  "haa",
-  "han",
-  "ha",
-  "ji",
-  "haan ji",
-  "ji haan",
-  "theek hai",
-  "thik hai",
-  "kar do",
-  "order kar do",
-  "haan kar do",
-  "haan order kar do",
-  "chalo",
-  "chalega",
-  "haan chalega",
-  "sahi hai",
-  "theek hai kar do",
-  "bilkul",
-].map((p) => p.replace(/\s+/g, " "));
+// English, Hinglish and Hindi confirmations, matched against the whole (short) message.
+const YES_PHRASES = new Set(
+  [
+    "yes",
+    "yes please",
+    "yep",
+    "yeah",
+    "ya",
+    "yup",
+    "y",
+    "ok",
+    "okay",
+    "ok go",
+    "sure",
+    "confirm",
+    "confirmed",
+    "go ahead",
+    "go for it",
+    "place it",
+    "place the order",
+    "place order",
+    "order it",
+    "do it",
+    "proceed",
+    "sounds good",
+    "looks good",
+    "perfect",
+    "correct",
+    "absolutely",
+    "done",
+    "alright",
+    "all right",
+    "fine",
+    "that's fine",
+    "thats fine",
+    "that is fine",
+    "it's fine",
+    "fine by me",
+    "fine with me",
+    "that's ok",
+    "that's okay",
+    "that works",
+    "works for me",
+    "all good",
+    "agreed",
+    "deal",
+    "yes go ahead",
+    "yes place it",
+    "yes confirm",
+    "yes place the order",
+    "yes order it",
+    "yes i confirm",
+    "i confirm",
+    "please place it",
+    "haan",
+    "haa",
+    "han",
+    "ha",
+    "ji",
+    "haan ji",
+    "ji haan",
+    "theek hai",
+    "thik hai",
+    "kar do",
+    "order kar do",
+    "haan kar do",
+    "haan order kar do",
+    "chalo",
+    "chalega",
+    "haan chalega",
+    "sahi hai",
+    "theek hai kar do",
+    "bilkul",
+    // Hindi, as a Hindi speech recogniser writes it
+    "हाँ",
+    "हां",
+    "हा",
+    "हाँ जी",
+    "हां जी",
+    "जी",
+    "जी हाँ",
+    "जी हां",
+    "ठीक है",
+    "ठीक",
+    "सही है",
+    "बिल्कुल",
+    "चलेगा",
+    "हाँ चलेगा",
+    "हां चलेगा",
+    "कर दो",
+    "कर दीजिए",
+    "ऑर्डर कर दो",
+    "हाँ कर दो",
+    "हां कर दो",
+    "हाँ ऑर्डर कर दो",
+    "हां ऑर्डर कर दो",
+    "ठीक है कर दो",
+    "ओके",
+    "यस",
+  ].map(normalise),
+);
 
-// Any of these anywhere means it's not a clean confirmation.
-const NOT_YES =
-  /\b(no|not|nope|don'?t|dont|wait|hold|stop|cancel|change|but|instead|except|without|remove|add|swap|make|nahi|nahin|mat|ruko)\b/;
+// Any of these words anywhere means it's not a clean confirmation.
+const NOT_YES = new Set(
+  [
+    ...["no", "not", "nope", "don't", "dont", "wait", "hold", "stop", "cancel", "change", "but", "instead"],
+    ...["except", "without", "remove", "add", "swap", "make", "nahi", "nahin", "mat", "ruko"],
+    ...["नहीं", "नही", "ना", "मत", "रुको", "रुकिए", "रुकें", "लेकिन", "पर", "मगर", "बदलो", "बदल", "हटाओ", "हटा"],
+    ...["जोड़ो", "कैंसल", "कैंसिल"],
+  ].map(normalise),
+);
 
+/** Lower case, punctuation gone; letters of any script keep their vowel signs (हाँ stays हाँ). */
 function normalise(text: string): string {
   return text
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 const YES_EMOJI = new Set(["👍", "✅", "👌"]);
-const POLITE_PADDING = /\b(please|pls|plz|thanks|thank you|bhai|yaar)\b/g;
-// A leading "ok"/"yes" may introduce another yes phrase: "okay, place it", "yes go ahead".
-const LEADING_YES = /^(yes|yeah|yep|ok|okay|sure|alright|haan|ji)\s+/;
+const POLITE = new Set(
+  ["please", "pls", "plz", "thanks", "bhai", "yaar", "प्लीज", "प्लीज़", "धन्यवाद", "शुक्रिया", "भाई", "यार"].map(normalise),
+);
+// A leading "ok"/"yes" may introduce another yes phrase: "okay, place it", "yes go ahead", "हाँ ऑर्डर कर दो".
+const LEADING_YES = new Set(
+  ["yes", "yeah", "yep", "ok", "okay", "sure", "alright", "haan", "ji", "हाँ", "हां", "जी", "ओके"].map(normalise),
+);
 
 export function isAffirmative(text: string): boolean {
   if (YES_EMOJI.has(text.trim())) return true;
   const t = normalise(text);
-  if (!t || NOT_YES.test(t) || t.split(" ").length > 6) return false;
-  const core = t.replace(POLITE_PADDING, " ").replace(/\s+/g, " ").trim();
-  if (!core) return false;
-  return YES_PHRASES.includes(core) || YES_PHRASES.includes(core.replace(LEADING_YES, ""));
+  const words = t ? t.split(" ") : [];
+  if (words.length === 0 || words.length > 6 || words.some((w) => NOT_YES.has(w))) return false;
+  const core = t
+    .replace(/\bthank you\b/g, " ")
+    .split(" ")
+    .filter((w) => w && !POLITE.has(w));
+  if (core.length === 0) return false;
+  return YES_PHRASES.has(core.join(" ")) || (LEADING_YES.has(core[0]) && YES_PHRASES.has(core.slice(1).join(" ")));
 }
 
 // ---------- Reading tool results out of ModelMessages ----------

@@ -107,6 +107,10 @@ Every run's report, with full transcripts, is in that run's `eval-results` artif
 
 `scripts/eval/support-check.ts` (or **Actions → Evals → Run workflow**, check: _refund conversation_) checks customer support with the real model: a fresh user orders a dosa and an idli, waits for the simulator to deliver, then tells Genie "something was missing", names the idli, asks "where's my refund?" and asks for the same refund again. It passes when Genie asks which dish before any refund, Twiggy refunds the idli alone at the price paid, Genie looks it up with `view_tickets`, and nothing is refunded twice; judged on the refunds Twiggy recorded, not on wording. Last run, on the live app at `2dfea4d` (25 Dec 2026, 19:37 UTC): all 6 checks passed. Genie asked "the Mysore Masala Dosa or the Idli Sambar?", refunded ₹286 for the idli, said it was processing when asked, and answered "already refunded" to the second request.
 
+## A Hindi conversation, live
+
+`scripts/eval/hindi-check.ts` (or **Actions → Evals → Run workflow**, check: _hindi conversation_) talks to Genie the way the Hindi mic does, in Devanagari: "कुछ तीखा चाहिए, 300 रुपये के अंदर", then "पहला वाला डाल दो और ऑर्डर कर दो", then "हाँ". It passes when every reply is in Hindi, every menu search is in English, and exactly one order is placed, only after the "हाँ", with every dish within ₹300.
+
 ## Chatting with Genie from a script
 
 `/api/chat` takes the web session or a Twiggy bearer token (not Genie's own turn token), and each finished reply carries usage metadata: model, steps, tokens and the AI Gateway's cost when it reports one. The eval script uses both.
