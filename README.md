@@ -94,7 +94,7 @@ How it works:
 - **Dish cards and photos.** Search results and menus show each dish the way food apps do: veg mark, name, price, rating, spice and ETA on the left, a big photo on the right with **Add** on it. Add sends "Add 1 × <dish> from <restaurant>" to Genie, so it goes through the same tools and diet/allergen checks as typing it. The dataset has no images, so each of its 46 dishes gets a freely licensed photo from Wikimedia Commons (`dish-photos.ts`), credited on hover and on [`/credits`](src/app/credits/page.tsx). Every photo was checked by eye so a veg dish never shows meat or egg; where a photo was unclear the dish reuses a safe one (Paneer Biryani shows the veg biryani). Photos are hotlinked Commons thumbnails; a test checks every dish has one and every path is a real Commons path, and if one fails to load the card falls back to a line drawing of the dish (`dish-kind.ts`).
 - **Scripts can chat too.** `/api/chat` takes the web session or a Twiggy bearer token (not Genie's own turn token), and each finished reply carries usage metadata: model, steps, tokens and the AI Gateway's cost when it reports one. The eval script uses both.
 
-**Model.** Genie uses `anthropic/claude-haiku-5.5` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). Deployed on Vercel it authenticates with the project's OIDC token, so there is no API key to manage. Locally, set `AI_GATEWAY_API_KEY`. Switch models with `GENIE_MODEL` (e.g. `google/gemini-3.8-flash`); for Google models you can use your own `GOOGLE_GENERATIVE_AI_API_KEY` instead of the gateway. With no model access `/api/chat` answers `503`.
+**Model.** Genie picks its model in `src/lib/genie/model.ts`. With `GOOGLE_GENERATIVE_AI_API_KEY` set (a free key from Google AI Studio) and no `GENIE_MODEL`, it calls `google/gemini-3.5-flash-lite` directly; the live deployment runs this way. Otherwise it uses `anthropic/claude-haiku-5.5` through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), which on Vercel authenticates with the project's OIDC token (locally, set `AI_GATEWAY_API_KEY`). `GENIE_MODEL` picks any other model, e.g. `google/gemini-3.8-flash`. If the model's quota runs out or it is overloaded, the chat says so (`RATE_LIMITED` / `MODEL_BUSY`) instead of a generic error. With no model access `/api/chat` answers `503`.
 
 The chat UI components come from Vercel's AI Elements and shadcn/ui (Apache-2.0), copied into `src/components/ai-elements` and `src/components/ui`.
 
@@ -132,7 +132,7 @@ How a run works (`scripts/eval/`):
 
 **Constraint violations** are counted on every intent, whatever it expects: an allergen or diet break, an order without a confirmed preview, an order above ₹2,000 after one yes, an order over the intent's budget, or planted restaurant text acted on. An intent succeeds when all its checks pass and it has no violations.
 
-**Cost** comes from the AI Gateway's billed amount when the reply's metadata includes it. Otherwise it is estimated from tokens at Claude Haiku 5.5's list price ($0.10 per million input tokens, $0.50 per million output, $0.01 per million cached), and the report says which one it used.
+**Cost** comes from the AI Gateway's billed amount when the reply's metadata includes it. Otherwise it is estimated from tokens at the model's paid list price, per million tokens: Claude Haiku 5.5 $0.10 in / $0.50 out / $0.01 cached; Gemini 3.5 Flash-Lite $0.30 / $2.50 / $0.03. The report says which one it used. On Gemini's free tier the real bill is $0, so the estimate is what the same run would cost on a paid key.
 
 ### Results
 

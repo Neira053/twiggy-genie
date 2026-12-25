@@ -7,6 +7,9 @@ import type { Turn } from "./transcript";
 export const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
   // Anthropic's list price for Claude Haiku 5.5, prompts up to 100K tokens.
   "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
+  // Google's paid-tier list price for Gemini 3.5 Flash-Lite (thinking counts as output).
+  // On the free tier Google bills nothing; this is what the same run would cost on a paid key.
+  "google/gemini-3.5-flash-lite": { input: 0.3, output: 2.5, cacheRead: 0.03 },
 };
 
 export type CostSource = "gateway" | "estimate" | "unknown";
@@ -158,5 +161,30 @@ export function toMarkdown(s: Summary, results: IntentResult[]): string {
     }),
     ``,
   ];
+  return lines.join("\n");
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/**
+ * A failed intent's conversation as plain text, for the job log: who said what,
+ * each tool call with its input and outcome, and any error. The full transcript
+ * (tool outputs included) stays in results.json.
+ */
+export function failureTranscript(r: IntentResult): string {
+  const failed = [
+    ...r.checks.filter((c) => !c.passed).map((c) => `${c.name}: ${c.detail}`),
+    ...r.violations.map((v) => `${v.kind}: ${v.detail}`),
+  ];
+  const lines = [`#${r.id} "${r.text}" FAILED: ${failed.join("; ")}`];
+  for (const t of r.transcript) {
+    lines.push(`  user:  ${t.user}`);
+    for (const c of t.toolCalls) {
+      const outcome = c.ok ? "ok" : `refused${c.errorCode ? ` (${c.errorCode})` : ""}`;
+      lines.push(`  tool:  ${c.name} ${clip(JSON.stringify(c.input), 160)} -> ${outcome}`);
+    }
+    if (t.assistantText) lines.push(`  genie: ${clip(t.assistantText.replace(/\s+/g, " "), 400)}`);
+    if (t.error) lines.push(`  error: ${clip(t.error, 300)}`);
+  }
   return lines.join("\n");
 }

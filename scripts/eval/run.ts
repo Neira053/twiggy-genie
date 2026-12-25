@@ -20,7 +20,7 @@ import { TwiggyClient } from "./client";
 import { runIntent } from "./conversation";
 import { loadIntents, parseIds } from "./intents";
 import { Catalog, judge } from "./judge";
-import { intentResult, summarize, toMarkdown, type IntentResult } from "./report";
+import { failureTranscript, intentResult, summarize, toMarkdown, type IntentResult } from "./report";
 
 const { values: args } = parseArgs({
   options: {
@@ -108,6 +108,9 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
 
   console.log(`\n${markdown}`);
+  const failures = results.filter((r) => !r.success);
+  if (failures.length)
+    console.log(`\nFailed intents, turn by turn:\n\n${failures.map(failureTranscript).join("\n\n")}\n`);
   console.log(`Wrote ${path.join(args.out!, "results.md")} and results.json`);
 
   const broken = results.filter((r) => r.checks.some((c) => c.name === "ran" && !c.passed));

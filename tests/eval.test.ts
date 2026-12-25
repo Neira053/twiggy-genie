@@ -18,7 +18,7 @@ import { runIntent } from "../scripts/eval/conversation";
 import type { Intent } from "../scripts/eval/intents";
 import { parseIds } from "../scripts/eval/intents";
 import { Catalog, judge, type RunRecord } from "../scripts/eval/judge";
-import { intentResult, summarize, toMarkdown, turnCost } from "../scripts/eval/report";
+import { failureTranscript, intentResult, summarize, toMarkdown, turnCost } from "../scripts/eval/report";
 import { MAX_TURNS, YES, YOU_PICK, nextUserMessage, previewPending } from "../scripts/eval/simulate";
 import type { ToolCall, Turn } from "../scripts/eval/transcript";
 import type { ScriptedStep } from "./helpers/scripted-model";
@@ -239,6 +239,8 @@ describe("eval report and usage", () => {
     });
     expect(estimated.source).toBe("estimate");
     expect(estimated.usd).toBeCloseTo((6_000 * 0.1 + 4_000 * 0.01 + 1_000 * 0.5) / 1e6, 10);
+    const gemini = { ...usage, model: "google/gemini-3.5-flash-lite", cachedInputTokens: 0, gatewayCostUsd: null };
+    expect(turnCost({ ...turn("x", "y"), usage: gemini }).usd).toBeCloseTo((10_000 * 0.3 + 1_000 * 2.5) / 1e6, 10);
     const unknownModel = { ...usage, model: "someone/else", cachedInputTokens: 0, gatewayCostUsd: null };
     expect(turnCost({ ...turn("x", "y"), usage: unknownModel }).source).toBe("unknown");
   });
@@ -283,6 +285,12 @@ describe("eval report and usage", () => {
     const md = toMarkdown(s, results);
     expect(md).toContain("| Task success | 1/2 (50%) |");
     expect(md).toContain("unconfirmed_order");
+
+    const log = failureTranscript(results[1]);
+    expect(log).toMatch(/^#\d+ ".*" FAILED: .*unconfirmed_order/);
+    expect(log).toContain("  tool:  preview_order");
+    expect(log).toContain("  tool:  place_order {} -> ok");
+    expect(log).toContain("  genie: Done!");
   });
 
   it("parses --ids ranges", () => {
