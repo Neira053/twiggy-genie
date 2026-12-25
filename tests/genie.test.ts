@@ -32,6 +32,7 @@ import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
 import { mealTimeAt, STARTERS } from "@/lib/genie/meal-time";
 import { reorderText } from "@/components/genie/past-orders";
+import { orderStatusText } from "@/components/genie/format";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -883,5 +884,19 @@ describe("group order picks, as a friend sees them", () => {
       "Not added to Neha's order: it doesn't fit Neha's diet or allergies",
     );
     expect(pickStatusText(pick("refused", "Chaat Hub 1 is closed."), "Neha")).toBe("Not added to Neha's order");
+  });
+});
+
+describe("an order card's stamp and line", () => {
+  const order = (status: Parameters<typeof orderStatusText>[0]["status"], minutes = 25) => ({
+    status,
+    minutes_remaining: minutes,
+    timeline: [{ status: "DELIVERED", at: "2026-12-25T14:10:00Z", reached: status === "DELIVERED" }],
+  });
+  it("says where the order is, not 'placed' for every step", () => {
+    expect(orderStatusText(order("PLACED"))).toEqual({ stamp: "Placed", line: "Arriving in about 25 min" });
+    expect(orderStatusText(order("OUT_FOR_DELIVERY", 6)).stamp).toBe("On its way");
+    expect(orderStatusText(order("DELIVERED", 0))).toEqual({ stamp: "Delivered", line: "Delivered at 7:40 pm" });
+    expect(orderStatusText(order("CANCELLED"))).toEqual({ stamp: "Cancelled", line: "Cancelled" });
   });
 });

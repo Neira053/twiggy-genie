@@ -1,25 +1,65 @@
+<div align="center">
+
+<img src="src/app/icon.svg" width="76" alt="Twiggy Genie logo">
+
 # Twiggy Genie
 
+**Order food from any AI assistant.**<br>
+A commerce API, an MCP server and a chat agent that share one set of rules, in one Next.js app.
+
 [![CI](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml)
+[![Live app](https://img.shields.io/badge/live-vercel-140F1F?style=flat-square&logo=vercel)](https://twiggy-genie-ten-dun.vercel.app)
+[![Live evals](https://img.shields.io/badge/live%20evals-23%2F25%2C%200%20violations-FEDB71?style=flat-square)](EVALS.md)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-FEDB71?style=flat-square)](#connect-an-mcp-client)
+[![Next.js](https://img.shields.io/badge/Next.js-16-140F1F?style=flat-square&logo=nextdotjs)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 
-Order food from any AI assistant. One Next.js app, three parts:
+[**Open the live app**](https://twiggy-genie-ten-dun.vercel.app) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evals](EVALS.md)
 
-- **Commerce API** (`/api/*`): restaurants, menus, carts and orders, with a simulator that moves each order to delivered
-- **MCP server** (`/mcp`): the same commerce as tools, one bearer token per user
-- **Genie** (`/`): Twiggy's own chat agent, built on those same MCP tools
+<img src="docs/screenshots/hero-desktop.jpg" width="74%" alt="Genie on a laptop: paneer dishes with photos, the order previewed and waiting for a yes, the cart on the order ticket">
+<img src="docs/screenshots/hero-phone.jpg" width="21.6%" alt="Genie on a phone: paneer dishes under 300 rupees with photos">
 
-**Live:** https://twiggy-genie-ten-dun.vercel.app · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Evals:** [EVALS.md](EVALS.md)
+</div>
 
-| What       | Status                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| Live evals | 23/25 on the latest code (both misses: the free model tier was busy), 25/25 before; 0 violations |
-| Brief      | All mandatory parts (M1–M6) and good-to-haves (G1–G3)                                            |
-| Bonus      | Voice ordering, Hinglish, group orders from a shared link, suggestions for the time of day       |
-| Also       | Customer support and refunds in the chat, with a Help page                                       |
+## Highlights
+
+- **One set of rules for every client.** Claude, Cursor and Twiggy's own Genie order through the same MCP tools, and the rules (allergens, diet, budget, the confirmation id) live in code, not in a prompt.
+- **Orders only after a yes.** `place_order` needs a one-time confirmation id from the preview, and Genie's own gate waits for a plain yes in a later turn.
+- **The whole brief:** all mandatory parts (M1–M6), all good-to-haves (G1–G3) and four bonuses: voice ordering, Hinglish, group orders and suggestions for the time of day.
+- **Plus customer support:** a missing dish is refunded by rules in code; "where's my refund?" tracks it.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/live-tracking.jpg" alt="Live order tracking card in the chat: placed, accepted, being prepared"><br><b>Live tracking.</b> Each step is pushed into the chat as it happens.</td>
+<td width="50%"><img src="docs/screenshots/refund.jpg" alt="A support ticket with a 184 rupee refund processing for a missing Kadai Paneer"><br><b>Refunds by the rules.</b> The missing dish is refunded at the price paid, and never twice.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Friends pick from a shared link, and only see dishes that fit their own diet.</td>
+<td><img src="docs/screenshots/voice.jpg" alt="The message box filling with spoken words while the mic is listening"><br><b>Voice ordering.</b> Speak instead of typing; replies are read aloud. Starters follow the time of day.</td>
+</tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+  B["Browser"] --> CHAT["Genie<br/>/api/chat"]
+  B --> REST["REST and live status<br/>/api"]
+  X["Claude, Cursor or<br/>any MCP client"] -->|bearer token| MCP["MCP server<br/>/mcp"]
+  CHAT -->|per-turn token| MCP
+  CHAT <--> LLM(["Gemini 3.5<br/>Flash-Lite"])
+  MCP --> COM["Commerce layer<br/>every rule"]
+  REST --> COM
+  COM --> DB[("Neon<br/>Postgres")]
+```
+
+Genie is an MCP client of Twiggy's own server, so it gets no shortcuts: it can do exactly what Claude or Cursor can, under the same rules. Why the confirmation id lives in code, how Genie decides to ask or act, and the data model: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Quick start
 
-**1. Get a test token.** Each call creates a fresh user with that profile.
+### Get a test token
+
+Each call creates a fresh user with that profile:
 
 ```bash
 curl -X POST https://twiggy-genie-ten-dun.vercel.app/api/eval/token \
@@ -28,22 +68,26 @@ curl -X POST https://twiggy-genie-ten-dun.vercel.app/api/eval/token \
 # -> {"token":"twg_...","user":{...}}
 ```
 
-- `diet`: `veg`, `jain`, `eggetarian` or `nonveg`
-- `allergens`: `dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish` (synonyms like `peanuts` or `milk` work)
-- `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune
-- `budget`: rupees per order. When given, an order above it needs the user's OK; when left out, ₹500 is only a hint. Above ₹2,000 always needs a second yes.
+| Field       | Values                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| `diet`      | `veg`, `jain`, `eggetarian`, `nonveg`                                                                   |
+| `allergens` | `dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish` (synonyms like `peanuts` work)       |
+| `city`      | Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune                                                      |
+| `budget`    | Rupees per order: when given, an order above it needs the user's OK; when left out, ₹500 is only a hint |
 
 Use it as `Authorization: Bearer <token>` for MCP and REST. Signed-in users can make their own token in Settings.
 
-**2. Connect an MCP client** to `https://twiggy-genie-ten-dun.vercel.app/mcp` (Streamable HTTP; no token gets `401`).
+### Connect an MCP client
+
+Endpoint: `https://twiggy-genie-ten-dun.vercel.app/mcp` (Streamable HTTP; no token gets `401`).
 
 ```bash
-# MCP Inspector
 npx @modelcontextprotocol/inspector --cli https://twiggy-genie-ten-dun.vercel.app/mcp --transport http \
   --header "Authorization: Bearer twg_..." --method tools/list
 ```
 
-Cursor (`~/.cursor/mcp.json`):
+<details>
+<summary><b>Cursor</b> (<code>~/.cursor/mcp.json</code>)</summary>
 
 ```json
 {
@@ -53,7 +97,10 @@ Cursor (`~/.cursor/mcp.json`):
 }
 ```
 
-Claude Desktop (`claude_desktop_config.json`):
+</details>
+
+<details>
+<summary><b>Claude Desktop</b> (<code>claude_desktop_config.json</code>)</summary>
 
 ```json
 {
@@ -72,6 +119,8 @@ Claude Desktop (`claude_desktop_config.json`):
   }
 }
 ```
+
+</details>
 
 `scripts/mcp-inspector-check.sh <url>` runs a whole order through the Inspector, traps included.
 
@@ -106,20 +155,7 @@ Every tool has typed input and output schemas. A refused call returns `isError: 
 | Refunds                         | Own delivered orders, within 2 days; never more than paid, never twice                      |
 | Isolation                       | Every cart, order and ticket belongs to one user; no tool takes a user id                   |
 
-The rules live in `src/lib/commerce/`, Genie's yes gate in `src/lib/genie/confirmation.ts`. Why the confirmation id lives in code: [ARCHITECTURE.md](ARCHITECTURE.md#the-confirmation-id-and-why-it-lives-in-code).
-
-## Genie
-
-Sign up at `/signup`, then chat at `/`. Replies stream, and every tool call shows as a card you can expand.
-
-- **Ask or act**: acts on any food signal; asks one short question only when there's nothing to search on ("something nice")
-- **Edits**: "make it two", "swap the paneer for something less spicy"
-- **Your usual**: remembers past orders, so "same as last time" works; Reorder goes through today's checks
-- **Live tracking**: each status change is pushed into the chat (Server-Sent Events)
-- **Support and refunds**: "the raita was missing" refunds that dish by the rules above; "where's my refund?" tracks it; FAQs at `/help`
-- **Bonus**: voice ordering (speak, and hear the reply), Hinglish, group orders where each friend's own diet applies, suggestions for the time of day
-
-Model: Gemini 3.5 Flash-Lite with `GOOGLE_GENERATIVE_AI_API_KEY` (the live app), otherwise Claude Haiku 5.5 through Vercel AI Gateway; `GENIE_MODEL` picks another.
+The rules live in `src/lib/commerce/`, and Genie's yes gate in `src/lib/genie/confirmation.ts`.
 
 ## Evals
 
@@ -131,19 +167,25 @@ Or on GitHub: **Actions → Evals**. Each intent gets a fresh user and a scripte
 
 Latest run: intents 1–25 on the live app, commit `5e7fda0`, Gemini's free tier.
 
-| Metric                | Result                                                           |
-| --------------------- | ---------------------------------------------------------------- |
-| Task success          | 23/25 (92%)                                                      |
-| Constraint violations | 0                                                                |
-| Tool calls per intent | 2.8 on average                                                   |
-| Latency per turn      | 3.5 s on average, 8.2 s p95                                      |
-| Cost                  | $0 on the free tier; the run before was $0.22 at paid list price |
+| Task success | Constraint violations | Tool calls per intent | Latency per turn     | Cost                |
+| ------------ | --------------------- | --------------------- | -------------------- | ------------------- |
+| 23/25 (92%)  | 0                     | 2.8                   | 3.5 s avg, 8.2 s p95 | $0 on the free tier |
 
-Both misses (#3, #15) were the free tier turning requests away mid-turn. The run before, 25/25, came before support and refunds. Every intent, the judge's rules and each run: [EVALS.md](EVALS.md).
+Both misses (#3, #15) were the free tier turning requests away mid-turn. The run before, 25/25 (about $0.22 at paid list prices), came before support and refunds. Every intent, the judge's rules and each run: [EVALS.md](EVALS.md).
 
 **One failure and what changed.** "A dessert under 150" in Mumbai, which has no dessert places, ended with Genie ordering a Dabeli. The prompt now says to tell the user nothing matches and never swap the kind of food unless they choose it. That exposed a judge bug: earlier passes for biryani in Pune and Delhi, which have none, were substitutes too, so the judge now checks named dishes against the dataset.
 
-## Run it
+## Tech stack
+
+| Layer   | Choice                                                                              |
+| ------- | ----------------------------------------------------------------------------------- |
+| App     | Next.js 16 (App Router), TypeScript strict, Tailwind CSS v4, shadcn/ui, AI Elements |
+| Agent   | AI SDK 7 with Gemini 3.5 Flash-Lite, or Claude Haiku 5.5 through Vercel AI Gateway  |
+| MCP     | `mcp-handler` and the official MCP TypeScript SDK, Streamable HTTP                  |
+| Data    | Postgres on Neon, Drizzle ORM and migrations, zod                                   |
+| Hosting | Vercel; CI and the live checks on GitHub Actions                                    |
+
+## Run it locally
 
 ```bash
 npm install
@@ -152,7 +194,7 @@ npm run db:setup        # migrations, then 120 restaurants and 3,000 dishes
 npm run dev             # http://localhost:3000
 ```
 
-**Deploy:** import the repo in Vercel, add a Neon database (it sets `DATABASE_URL`) and `SESSION_SECRET`, then deploy. The build migrates and seeds.
+**Deploy:** import the repo in Vercel, add a Neon database (it sets `DATABASE_URL`) and `SESSION_SECRET`, then deploy. The build migrates and seeds. Genie uses Gemini when `GOOGLE_GENERATIVE_AI_API_KEY` is set (the live app does), otherwise Claude Haiku 5.5 through Vercel AI Gateway; `GENIE_MODEL` picks another.
 
 ## Tests
 
@@ -161,9 +203,22 @@ npm run check    # typecheck, lint, format, unit and integration tests
 npm run verify   # the full pipeline: check, build, end-to-end
 ```
 
-316 tests cover the rules, the commerce layer on real Postgres, Genie with a scripted model, the eval harness, and the REST and MCP servers as black boxes. CI runs them on every push. **Actions → Live checks** drives a full order through the MCP Inspector on the live app.
+Over 300 tests cover the rules, the commerce layer on real Postgres, Genie with a scripted model, the eval harness, and the REST and MCP servers as black boxes. CI runs them on every push; **Actions → Live checks** drives a full order through the MCP Inspector on the live app.
 
-## REST API
+## Project layout
+
+```text
+src/lib/commerce/    the rules: search, ETA, carts, orders, refunds
+src/lib/genie/       Genie's turn: prompt, the yes gate, model choice
+src/lib/mcp/         the MCP tools and server instructions
+src/app/             routes (/mcp, /api/*) and pages
+src/components/      the chat, its cards and the order panel
+scripts/eval/        the eval runner and judge
+tests/               unit, integration and end-to-end tests
+```
+
+<details>
+<summary><b>REST API</b></summary>
 
 Every endpoint needs `Authorization: Bearer <token>` or the web session, except sign-up, log-in and `/api/eval/token`.
 
@@ -185,4 +240,8 @@ Every endpoint needs `Authorization: Bearer <token>` or the web session, except 
 - **Order status**: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, moved by time (`SIM_SPEED`, 10× by default)
 - **Prices**: delivery is free and prices include tax, so the total is the sum of the items
 
-Dish photos are from Wikimedia Commons ([credits](https://twiggy-genie-ten-dun.vercel.app/credits)); chat components from AI Elements and shadcn/ui (Apache-2.0).
+</details>
+
+## Credits
+
+Dish photos from Wikimedia Commons, each credited on the [credits page](https://twiggy-genie-ten-dun.vercel.app/credits). Chat components from AI Elements and shadcn/ui (Apache-2.0). Screenshots are from the app itself, with a scripted conversation.

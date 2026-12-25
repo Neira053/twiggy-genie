@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DishCard, Rating } from "./dish-card";
-import { plural, refundText, rupees, shortDate, ticketSubject } from "./format";
+import { orderStatusText, plural, refundText, rupees, shortDate, ticketSubject } from "./format";
 import { Note } from "./note";
 import { Stamp } from "./stamp";
 import { readableToolOutput, toolErrorBody } from "./tool-output";
@@ -191,18 +191,16 @@ function PreviewCard({ data }: { data: PreviewOrderOutput }) {
 }
 
 function OrderCard({ data }: { data: OrderOutput }) {
-  const cancelled = data.status === "CANCELLED";
+  const { stamp, line } = orderStatusText(data);
   return (
     <Panel className="flex items-center justify-between gap-3">
       <div>
         <p className="font-medium">
           {data.restaurant.name}, {rupees(data.total)}
         </p>
-        <p className="text-xs text-pencil">
-          {cancelled ? "Cancelled" : `Arriving in about ${data.minutes_remaining} min`}
-        </p>
+        <p className="text-xs text-pencil">{line}</p>
       </div>
-      <Stamp className="text-sm">{cancelled ? "Cancelled" : "Placed"}</Stamp>
+      <Stamp className="text-sm">{stamp}</Stamp>
     </Panel>
   );
 }

@@ -40,3 +40,22 @@ export function ticketSubject(t: {
   const order = t.order ? `${t.order.restaurant_name} order` : "";
   return [TICKET_LABEL[t.category], [dishes, order].filter(Boolean).join(", ")].filter(Boolean).join(": ");
 }
+
+type OrderStatus = "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+
+/** An order's stamp and one line under it, for whatever step it's at. */
+export function orderStatusText(order: {
+  status: OrderStatus;
+  minutes_remaining: number;
+  timeline: { status: string; at: string; reached: boolean }[];
+}): { stamp: string; line: string } {
+  if (order.status === "CANCELLED") return { stamp: "Cancelled", line: "Cancelled" };
+  if (order.status === "DELIVERED") {
+    const at = order.timeline.find((s) => s.status === "DELIVERED")?.at;
+    return { stamp: "Delivered", line: at ? `Delivered at ${clockTime(at)}` : "Delivered" };
+  }
+  const stamp = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On its way" }[
+    order.status
+  ];
+  return { stamp, line: `Arriving in about ${order.minutes_remaining} min` };
+}
