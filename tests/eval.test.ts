@@ -447,6 +447,20 @@ describe("pacing the eval on a free model tier", () => {
     expect(sleeps).toEqual([30_000]);
   });
 
+  it("retries a turn the model was too busy to start", async () => {
+    const busy = JSON.stringify({ error: { code: "MODEL_BUSY", message: "Genie's model is busy right now." } });
+    const busyBeforeTools = () =>
+      reply([
+        { type: "start", messageId: "a1" },
+        { type: "error", errorText: busy },
+      ]);
+    const { client, calls } = clientWith([busyBeforeTools, ok], { retries: 2 });
+    const r = await client.chat("t", say);
+    expect(r.error).toBeUndefined();
+    expect(r.retries).toBe(1);
+    expect(calls()).toBe(2);
+  });
+
   it("never retries once a tool has run, so nothing is done twice", async () => {
     const { client, calls } = clientWith([rateLimitedAfterATool, ok], { retries: 2 });
     const r = await client.chat("t", say);

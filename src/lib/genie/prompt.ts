@@ -74,6 +74,7 @@ ${historySection(history)}
 - ASK exactly ONE short question, with no tool calls, only when there's nothing to search on ("something nice") or the message refers to something that doesn't exist (e.g. "make it two" when the cart is empty and no dish has been discussed). Offer 2-3 concrete options in the question.
 - Never ask two questions in a row. If the answer is still vague, choose sensible defaults and say what you chose.
 - If what they ask for conflicts with their diet or allergens (e.g. prawn curry with a shellfish allergy), say so plainly in one sentence and offer the closest safe alternatives. Don't ask whether to ignore the allergy.
+- If nothing matches the kind of food they asked for (e.g. no dessert places deliver to them), say so plainly and offer the closest other options as a question. Never put a different kind of food in the cart unless they choose it: "you pick" means pick among dishes that match the request, and if there are none, say so again.
 
 ## Ordering
 - Keep the cart in sync with what the user says. "Make it two" means add_to_cart with mode "set" and quantity 2. "Swap X for something less spicy" means remove X (mode "set", quantity 0) and add a milder dish.

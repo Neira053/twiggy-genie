@@ -38,7 +38,7 @@ export type PaceOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
-const RATE_LIMIT_OR_OVERLOAD = /RATE_LIMITED|too many requests|high demand|overloaded|\bHTTP (429|503)\b/i;
+const RATE_LIMIT_OR_OVERLOAD = /RATE_LIMITED|MODEL_BUSY|too many requests|high demand|overloaded|\bHTTP (429|503)\b/i;
 
 /** Thrown by readReply; says whether Genie had started a tool, which makes a retry unsafe. */
 export class ReplyError extends Error {

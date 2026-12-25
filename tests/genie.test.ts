@@ -573,6 +573,23 @@ describe("when the model call fails", () => {
     }
   });
 
+  it("says the model is busy when the provider is overloaded, even mid-stream", () => {
+    const overloaded = new Error("This model is currently experiencing high demand. Please try again later.");
+    const http503 = Object.assign(new Error("Service Unavailable"), { statusCode: 503 });
+    const wrapped = Object.assign(new Error("Failed after 3 attempts"), { lastError: http503 });
+    for (const e of [overloaded, http503, wrapped]) {
+      expect(JSON.parse(genieTurnErrorText(e)).error.code).toBe("MODEL_BUSY");
+      expect(chatErrorText(new Error(genieTurnErrorText(e)))).toMatch(/busy right now/);
+    }
+  });
+
+  it("treats a used-up quota as a rate limit, not a busy model", () => {
+    const quota = new Error(
+      "You exceeded your current quota. Model gemini-3.5-flash-lite is experiencing high demand.",
+    );
+    expect(JSON.parse(genieTurnErrorText(quota)).error.code).toBe("RATE_LIMITED");
+  });
+
   it("shows an honest message for anything else", () => {
     const text = chatErrorText(new Error(genieTurnErrorText(new Error("API key not valid"))));
     expect(text).toBe("Genie hit a problem. Please try again; your order panel shows what's in your cart.");
@@ -625,6 +642,8 @@ describe("order history in Genie's instructions", () => {
     const prompt = buildSystemPrompt(asha, undefined, new Date("2026-12-25T07:00:00Z"), summarizeHistory(past));
     expect(prompt).toContain("## Past orders");
     expect(prompt).toContain("[D0001]");
+    // Eval #20: no desserts in Mumbai, so Genie must say so rather than order Dabeli.
+    expect(prompt).toMatch(/Never put a different kind of food in the cart unless they choose it/);
   });
 
   it("filters instructions out of restaurant and dish names", () => {
