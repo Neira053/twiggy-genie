@@ -245,8 +245,62 @@ export const orderItems = pgTable(
   ],
 );
 
+// ---------- Group orders (a shared link: friends pick dishes, the host adds them to the order) ----------
+
+export const groupOrders = pgTable(
+  "group_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The secret in the share link, /group/<code>: 128 random bits.
+    code: text("code").notNull(),
+    hostUserId: uuid("host_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    // Set when the host stops sharing or places an order.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("group_orders_code_idx").on(t.code), index("group_orders_host_idx").on(t.hostUserId)],
+);
+
+export const groupPickStatusEnum = pgEnum("group_pick_status", ["pending", "added", "refused"]);
+
+export const groupPicks = pgTable(
+  "group_picks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groupOrders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    status: groupPickStatusEnum("status").notNull().default("pending"),
+    // Why the host's cart turned it down, when it did.
+    note: text("note"),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One waiting line per friend and dish; added and refused lines are history.
+    uniqueIndex("group_picks_pending_idx")
+      .on(t.groupId, t.userId, t.dishId)
+      .where(sql`${t.status} = 'pending'`),
+    index("group_picks_group_idx").on(t.groupId),
+    check("group_picks_quantity_range", sql`${t.quantity} between 1 and 20`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderConfirmation = typeof orderConfirmations.$inferSelect;
+export type GroupOrder = typeof groupOrders.$inferSelect;

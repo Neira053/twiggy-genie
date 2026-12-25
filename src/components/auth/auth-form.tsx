@@ -45,7 +45,7 @@ function SampleTicket() {
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-export function AuthForm({ mode }: { mode: Mode }) {
+export function AuthForm({ mode, next = "/" }: { mode: Mode; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -74,7 +74,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      router.push("/");
+      router.push(next);
       router.refresh();
       return;
     }
@@ -190,7 +190,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 {isSignup ? "Already have an account? " : "New to Twiggy? "}
                 <Link
                   className="font-semibold text-ink underline underline-offset-4 hover:decoration-2"
-                  href={isSignup ? "/login" : "/signup"}
+                  href={`${isSignup ? "/login" : "/signup"}${next === "/" ? "" : `?next=${encodeURIComponent(next)}`}`}
                 >
                   {isSignup ? "Sign in" : "Create an account"}
                 </Link>

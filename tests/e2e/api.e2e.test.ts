@@ -426,6 +426,49 @@ describe("F. Orders", () => {
   });
 });
 
+describe("F1b. Group orders over HTTP", () => {
+  it("shares a link, takes a friend's pick, and adds it through the host's cart", async () => {
+    const host = await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" });
+    const friend = await evalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    expect((await api("/api/me/group", { method: "POST" })).status).toBe(401);
+    expect((await api("/api/me/group", { token: host, method: "POST" })).status).toBe(409); // empty cart
+
+    await api("/api/cart/items", { token: host, json: { dish_id: "D0001", quantity: 1 } });
+    const started = await api("/api/me/group", { token: host, method: "POST" });
+    expect(started.status).toBe(201);
+    const { code } = started.body;
+    expect(started.body.path).toBe(`/group/${code}`);
+
+    const picks = `/api/groups/${code}/picks`;
+    expect((await api(picks, { token: friend, json: { dish_id: "D0010" } })).status).toBe(422); // peanut
+    expect((await api(picks, { token: friend, json: { dish_id: "D0001", quantity: 2 } })).status).toBe(200);
+    expect((await api(picks, { token: host, json: { dish_id: "D0001" } })).status).toBe(403);
+    expect((await api(picks, { token: friend, json: { dish_id: "D0001", quantity: 99 } })).status).toBe(400);
+
+    const view = (await api(`/api/groups/${code}`, { token: friend })).body;
+    expect(view.picks).toEqual([expect.objectContaining({ dish_id: "D0001", quantity: 2, yours: true })]);
+
+    const added = await api("/api/me/group/add-to-cart", { token: host, method: "POST" });
+    expect(added.status).toBe(200);
+    expect(added.body.cart.items).toEqual([expect.objectContaining({ dish_id: "D0001", quantity: 3 })]);
+
+    expect((await api("/api/me/group", { token: host, method: "DELETE" })).status).toBe(200);
+    expect((await api(`/api/groups/${code}`, { token: friend })).status).toBe(410);
+    expect((await api("/api/groups/nope", { token: friend })).status).toBe(404);
+  });
+
+  it("brings a signed-out friend back to the link after signing in, and never off the site", async () => {
+    const res = await fetch(`${BASE_URL}/group/some-code`, { redirect: "manual" });
+    expect(res.status).toBeGreaterThanOrEqual(300);
+    expect(res.headers.get("location")).toMatch(/\/login\?next=%2Fgroup%2Fsome-code$/);
+    // An outside address is dropped: the form goes home and its links carry no way back.
+    const page = await (await fetch(`${BASE_URL}/login?next=//evil.test`)).text();
+    expect(page).toContain('href="/signup"');
+    const back = await (await fetch(`${BASE_URL}/login?next=%2Fgroup%2Fabc`)).text();
+    expect(back).toContain('href="/signup?next=%2Fgroup%2Fabc"');
+  });
+});
+
 describe("F2. Profile changes after items are in the cart", () => {
   async function signedIn(profile: Record<string, unknown>) {
     const res = await api("/api/auth/signup", {

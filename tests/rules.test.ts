@@ -1,5 +1,6 @@
 /** Unit tests for the pure rules: no database needed. */
 import { describe, expect, it } from "vitest";
+import { safeNextPath } from "@/lib/auth/next-path";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { checkDish, dietAllows, normalizeAllergens, normalizeCity, normalizeDiet } from "@/lib/diet";
@@ -214,5 +215,21 @@ describe("dish photos", () => {
     expect(p.credit).toBe("Photo: Yuvraj Singh 97, CC BY-SA 4.0, via Wikimedia Commons");
     expect(dishPhoto("Butter Chicken")!.src).toContain("/250px-Butter_Chicken");
     expect(dishPhoto("Something new")).toBeUndefined();
+  });
+});
+
+describe("where sign-in sends you next", () => {
+  it.each([
+    ["/group/abc123", "/group/abc123"],
+    ["/settings", "/settings"],
+    ["//evil.test/x", "/"],
+    ["/\\\\evil.test", "/"],
+    ["https://evil.test", "/"],
+    ["javascript:alert(1)", "/"],
+    ["/ok\nSet-Cookie: x", "/"],
+    [undefined, "/"],
+    [42, "/"],
+  ])("%j -> %s", (raw, expected) => {
+    expect(safeNextPath(raw)).toBe(expected);
   });
 });

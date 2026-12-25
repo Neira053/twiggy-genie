@@ -30,7 +30,8 @@ export type ErrorCode =
   | "INVALID_CREDENTIALS"
   | "FORBIDDEN"
   | "SERVICE_UNAVAILABLE"
-  | "RATE_LIMITED";
+  | "RATE_LIMITED"
+  | "GROUP_CLOSED";
 
 const HTTP_STATUS: Record<ErrorCode, number> = {
   UNAUTHORIZED: 401,
@@ -58,6 +59,7 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   OVER_BUDGET_CONFIRMATION_REQUIRED: 422,
   SERVICE_UNAVAILABLE: 503,
   RATE_LIMITED: 429,
+  GROUP_CLOSED: 410,
 };
 
 export class CommerceError extends Error {

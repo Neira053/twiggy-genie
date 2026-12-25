@@ -24,6 +24,7 @@ import {
 } from "@/lib/genie/model";
 import { awaitingConfirmation, chatErrorText, placedOrderId, replyText } from "@/components/genie/chat-state";
 import { appendUpdate, updateText } from "@/components/genie/live-tracking";
+import { pickStatusText } from "@/components/genie/group-picker";
 import type { OrderOutput } from "@/lib/commerce/schemas";
 import { speakableText, voiceErrorText } from "@/components/genie/voice";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
@@ -794,5 +795,17 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
+  });
+});
+
+describe("group order picks, as a friend sees them", () => {
+  const pick = (status: string, note: string | null = null) => ({ status, note }) as never;
+  it("says where each pick stands, in the host's terms", () => {
+    expect(pickStatusText(pick("pending"), "Neha")).toBe("Waiting for Neha");
+    expect(pickStatusText(pick("added"), "Neha")).toBe("In Neha's order");
+    expect(pickStatusText(pick("refused", "Can't add X: non-vegetarian, which breaks your veg diet."), "Neha")).toBe(
+      "Not added to Neha's order: it doesn't fit Neha's diet or allergies",
+    );
+    expect(pickStatusText(pick("refused", "Chaat Hub 1 is closed."), "Neha")).toBe("Not added to Neha's order");
   });
 });

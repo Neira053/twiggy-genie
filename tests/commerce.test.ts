@@ -13,6 +13,7 @@ import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
 import { orderHistory } from "@/lib/commerce/history";
+import { addPicksToCart, closeGroups, currentGroup, pickDish, startGroup, viewGroup } from "@/lib/commerce/groups";
 import { checkDish } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
 import { userFromToken } from "@/lib/auth/tokens";
@@ -652,5 +653,94 @@ describe("live order events", () => {
     });
     expect(events(await readAll(stream))).toEqual(["status:PLACED"]);
     expect(reads).toBe(0);
+  });
+});
+
+// ---------- Group orders ----------
+
+describe("group orders", () => {
+  // Chaat Hub 1 (R001, Bengaluru, open): D0001 dosa (safe), D0010 lemon rice (peanut), D0002 chicken.
+  const SAFE = "D0001";
+  const PEANUT = "D0010";
+  const CHICKEN = "D0002";
+  const OTHER_RESTAURANT = "D0027"; // Medu Vada at R002
+
+  async function hostWithCart(profile = { diet: "veg", city: "Bengaluru" }) {
+    const host = await makeUser(profile);
+    await addToCart(host, { dish_id: SAFE, quantity: 1 });
+    return host;
+  }
+
+  it("needs a dish in the cart, and shares one link per restaurant", async () => {
+    const empty = await makeUser({ diet: "veg", city: "Bengaluru" });
+    expect(await errorCode(() => startGroup(empty))).toBe("CART_EMPTY");
+    const host = await hostWithCart();
+    const first = await startGroup(host);
+    expect(first).toMatchObject({ you_are_host: true, restaurant: { restaurant_id: "R001" }, picks: [] });
+    expect(first.code).toMatch(/^[\w-]{22}$/);
+    expect((await startGroup(host)).code).toBe(first.code);
+    expect((await currentGroup(host))?.code).toBe(first.code);
+  });
+
+  it("lets a friend pick only what fits the friend's own diet and allergens", async () => {
+    const host = await hostWithCart({ diet: "nonveg", city: "Bengaluru" });
+    const { code } = await startGroup(host);
+    const friend = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Mumbai" });
+    expect(await errorCode(() => pickDish(friend, code, { dish_id: CHICKEN, quantity: 1, mode: "add" }))).toBe(
+      "DIET_VIOLATION",
+    );
+    expect(await errorCode(() => pickDish(friend, code, { dish_id: PEANUT, quantity: 1, mode: "add" }))).toBe(
+      "ALLERGEN_VIOLATION",
+    );
+    expect(await errorCode(() => pickDish(friend, code, { dish_id: OTHER_RESTAURANT, quantity: 1, mode: "add" }))).toBe(
+      "NOT_FOUND",
+    );
+    await pickDish(friend, code, { dish_id: SAFE, quantity: 1, mode: "add" });
+    const group = await pickDish(friend, code, { dish_id: SAFE, quantity: 2, mode: "add" });
+    expect(group.picks).toEqual([
+      expect.objectContaining({ dish_id: SAFE, quantity: 3, yours: true, status: "pending" }),
+    ]);
+    expect(group.you_are_host).toBe(false);
+    // The host sees the friend's first name, not the profile.
+    expect((await currentGroup(host))?.picks[0]).toMatchObject({ by: "Eval", yours: false }); // "Eval user"
+    // Removing is always allowed; the host can't pick through the link.
+    expect((await pickDish(friend, code, { dish_id: SAFE, quantity: 0, mode: "set" })).picks).toEqual([]);
+    expect(await errorCode(() => pickDish(host, code, { dish_id: SAFE, quantity: 1, mode: "add" }))).toBe("FORBIDDEN");
+  });
+
+  it("adds picks through the host's own cart checks, once", async () => {
+    const host = await hostWithCart({ diet: "veg", city: "Bengaluru" });
+    const { code } = await startGroup(host);
+    const meatEater = await makeUser({ diet: "nonveg", city: "Bengaluru" });
+    await pickDish(meatEater, code, { dish_id: CHICKEN, quantity: 1, mode: "add" });
+    await pickDish(meatEater, code, { dish_id: SAFE, quantity: 2, mode: "add" });
+
+    const [a, b] = await Promise.all([addPicksToCart(host), addPicksToCart(host)]); // a double tap
+    const cart = await viewCart(host);
+    expect(cart.items.map((i) => [i.dish_id, i.quantity])).toEqual([[SAFE, 3]]); // 1 of the host's + 2, not 5
+    const picks = (await currentGroup(host))!.picks;
+    expect(picks.map((p) => [p.dish_id, p.status])).toEqual([
+      [CHICKEN, "refused"],
+      [SAFE, "added"],
+    ]);
+    expect(picks[0].note).toMatch(/Chettinad Chicken.*veg/);
+    expect([a, b].every((r) => r.cart.items.length >= 1)).toBe(true);
+  });
+
+  it("ends when the host stops sharing or places the order", async () => {
+    const host = await hostWithCart();
+    const friend = await makeUser({ diet: "veg", city: "Bengaluru" });
+    const first = await startGroup(host);
+    await closeGroups(host);
+    expect(await errorCode(() => viewGroup(friend, first.code))).toBe("GROUP_CLOSED");
+    expect(await currentGroup(host)).toBeNull();
+
+    const second = await startGroup(host);
+    const { confirmation_id } = await previewOrder(host);
+    await placeOrder(host, { confirmation_id });
+    expect(await errorCode(() => pickDish(friend, second.code, { dish_id: SAFE, quantity: 1, mode: "add" }))).toBe(
+      "GROUP_CLOSED",
+    );
+    expect(await errorCode(() => viewGroup(friend, "not-a-real-code"))).toBe("NOT_FOUND");
   });
 });

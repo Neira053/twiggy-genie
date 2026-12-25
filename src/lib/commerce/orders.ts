@@ -21,6 +21,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import {
   cartItems,
+  groupOrders,
   orderConfirmations,
   orderItems,
   orders,
@@ -315,6 +316,11 @@ export async function placeOrder(user: User, input: PlaceOrderInput): Promise<Or
     await tx.update(orderConfirmations).set({ usedAt: new Date() }).where(eq(orderConfirmations.id, cnf.id));
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
     await touchCart(tx, cart.id, null);
+    // The order is placed, so a group link the user shared stops taking picks.
+    await tx
+      .update(groupOrders)
+      .set({ closedAt: new Date() })
+      .where(and(eq(groupOrders.hostUserId, user.id), isNull(groupOrders.closedAt)));
     return id;
   });
 

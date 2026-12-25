@@ -46,26 +46,36 @@ export function Rating({ value }: { value: number }) {
 function dietNote({ jainFriendly, allergens }: DishCardData): string {
   const parts: string[] = [];
   if (jainFriendly) parts.push("Jain-friendly");
-  if (allergens?.length) parts.push(`contains ${allergens.join(", ").replace(/, ([^,]*)$/, " and $1")}`);
+  if (allergens?.length) {
+    const names = allergens.map((a) => a.replace(/_/g, " ")).join(", ");
+    parts.push(`contains ${names.replace(/, ([^,]*)$/, " and $1")}`);
+  }
   const note = parts.join(", ");
   return note && note[0].toUpperCase() + note.slice(1);
 }
 
 /**
  * One dish the way food apps show it: what it is on the left, a big photo on the
- * right, and Add sitting on the photo. Add asks Genie in the chat, so the same
- * diet and allergen rules apply as when you type it.
+ * right, and Add sitting on the photo. In the chat, Add asks Genie, so the same
+ * diet and allergen rules apply as when you type it; elsewhere (a friend's group
+ * order page) the page passes its own `onAdd`.
  */
 export function DishCard({
   dish,
   restaurant,
   canOrder,
+  onAdd,
+  adding = false,
 }: {
   dish: DishCardData;
   restaurant: string;
   canOrder: boolean;
+  onAdd?: () => void;
+  adding?: boolean;
 }) {
   const chat = useChatActions();
+  const add = onAdd ?? (chat ? () => chat.send(`Add 1 × ${dish.name} from ${restaurant}`) : undefined);
+  const busy = onAdd ? adding : Boolean(chat?.busy);
   const note = dietNote(dish);
   return (
     <li className="flex gap-4 py-4">
@@ -82,11 +92,11 @@ export function DishCard({
       </div>
       <div className="relative shrink-0 self-start pb-3.5">
         <DishThumb name={dish.name} className="h-24 w-28 rounded-xl sm:h-28 sm:w-32" />
-        {chat && canOrder && (
+        {add && canOrder && (
           <button
             type="button"
-            disabled={chat.busy}
-            onClick={() => chat.send(`Add 1 × ${dish.name} from ${restaurant}`)}
+            disabled={busy}
+            onClick={add}
             aria-label={`Add ${dish.name} to cart`}
             className={cn(buttonVariants({ size: "sm" }), "absolute inset-x-2.5 bottom-0 shadow-sm")}
           >

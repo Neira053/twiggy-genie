@@ -20,6 +20,7 @@ import { PastOrders } from "./past-orders";
 import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
+import { GroupShare } from "./group-share";
 import { Note } from "./note";
 import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
 import {
@@ -71,7 +72,9 @@ function ProfileChips({ profile }: { profile: Profile }) {
 
 /** The yellow panel: who you're ordering for and the live ticket. On phones it folds into a top bar. */
 function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: number }) {
-  const ticket = useTicket(refreshKey);
+  // Friends' picks change the cart outside the chat, so the panel can refresh itself too.
+  const [cartChanges, setCartChanges] = useState(0);
+  const ticket = useTicket(refreshKey + cartChanges);
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -105,6 +108,7 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
       >
         <ProfileChips profile={profile} />
         <OrderTicket ticket={ticket} />
+        <GroupShare ticket={ticket} onCartChanged={() => setCartChanges((n) => n + 1)} />
         <PastOrders ticket={ticket} />
         <nav className="-ml-3 flex gap-1 lg:mt-auto">
           <Button asChild variant="ghost" size="sm">
