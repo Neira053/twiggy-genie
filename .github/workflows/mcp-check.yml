@@ -1,8 +1,9 @@
-name: MCP check
+name: Live checks
 
-# Run by hand (Actions tab -> MCP check -> Run workflow): orders through a deployed
-# Twiggy's MCP server with the official MCP Inspector (scripts/mcp-inspector-check.sh).
-# Needs no secrets and no model: it's MCP and the commerce rules only.
+# Run by hand (Actions tab -> Live checks -> Run workflow) against a deployed Twiggy:
+# orders through the MCP server with the official MCP Inspector, then checks the
+# pages, a group order and live order tracking over HTTP. Needs no secrets and no
+# model: fresh test users from /api/eval/token, MCP and the commerce rules only.
 on:
   workflow_dispatch:
     inputs:
@@ -26,3 +27,7 @@ jobs:
         env:
           BASE_URL: ${{ inputs.base_url }}
         run: scripts/mcp-inspector-check.sh "$BASE_URL"
+      - name: Pages, group order and live tracking over HTTP
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: scripts/live-check.sh "$BASE_URL"

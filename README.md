@@ -43,7 +43,7 @@ npx @modelcontextprotocol/inspector --cli https://<your-deployment>/mcp --transp
 
 Or run `npx @modelcontextprotocol/inspector` for the UI: choose _Streamable HTTP_, paste the URL, and add the `Authorization` header.
 
-`scripts/mcp-inspector-check.sh https://<your-deployment>` (or **Actions → MCP check** on GitHub) drives a whole order through the Inspector: lists the tools, searches, then checks that a peanut dish is refused for a peanut-allergic user, a made-up confirmation id is refused, an order over the user's budget needs their OK, the same confirmation id can't order twice, tracking works, and a request without a token gets `401`. The Inspector's strict mode reports no schema errors; its only warnings are nullable fields in output schemas (`"type": ["string", "null"]`), which is valid JSON Schema and not something models read.
+`scripts/mcp-inspector-check.sh https://<your-deployment>` (or **Actions → Live checks** on GitHub, which also runs `scripts/live-check.sh`: the pages, a group order and live tracking over HTTP) drives a whole order through the Inspector: lists the tools, searches, then checks that a peanut dish is refused for a peanut-allergic user, a made-up confirmation id is refused, an order over the user's budget needs their OK, the same confirmation id can't order twice, tracking works, and a request without a token gets `401`. The Inspector's strict mode reports no schema errors; its only warnings are nullable fields in output schemas (`"type": ["string", "null"]`), which is valid JSON Schema and not something models read.
 
 **Cursor** (`~/.cursor/mcp.json`):
 

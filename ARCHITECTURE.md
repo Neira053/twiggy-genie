@@ -31,20 +31,20 @@ flowchart LR
 
 ## Code map
 
-| Path                             | What lives there                                                                                                                                                                 |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/commerce/`              | The rules: users and profiles, catalogue search and ETA, carts, preview / place / track / cancel, order history, live order events, group orders, input and output schemas (zod) |
-| `src/lib/diet.ts`                | Diet and allergen checks (`checkDish`), allergen synonyms                                                                                                                        |
-| `src/lib/simulator.ts`           | Order status as a pure function of time                                                                                                                                          |
-| `src/lib/sanitize.ts`            | Filter for instructions hidden in restaurant text                                                                                                                                |
-| `src/lib/mcp/`                   | MCP tool registration, bearer auth, results and errors                                                                                                                           |
-| `src/lib/genie/`                 | Genie's turn: model choice, system prompt, the "wait for yes" gate, rate limit, errors, time of day                                                                              |
-| `src/lib/auth/`                  | Sessions (JWT cookie), hashed bearer tokens, passwords, safe `?next=`                                                                                                            |
-| `src/app/`                       | Routes: `/mcp`, `/api/*`, and the pages (chat, sign-in, settings, group order, photo credits)                                                                                    |
-| `src/components/genie/`          | Chat UI: messages, tool cards, dish cards, the order ticket, live tracking, voice, group orders                                                                                  |
-| `scripts/eval/`                  | The eval runner, simulated user, judge and report                                                                                                                                |
-| `scripts/mcp-inspector-check.sh` | A full order through the official MCP Inspector                                                                                                                                  |
-| `tests/`                         | Unit tests (vitest) and end-to-end suites over HTTP                                                                                                                              |
+| Path                                                      | What lives there                                                                                                                                                                 |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/commerce/`                                       | The rules: users and profiles, catalogue search and ETA, carts, preview / place / track / cancel, order history, live order events, group orders, input and output schemas (zod) |
+| `src/lib/diet.ts`                                         | Diet and allergen checks (`checkDish`), allergen synonyms                                                                                                                        |
+| `src/lib/simulator.ts`                                    | Order status as a pure function of time                                                                                                                                          |
+| `src/lib/sanitize.ts`                                     | Filter for instructions hidden in restaurant text                                                                                                                                |
+| `src/lib/mcp/`                                            | MCP tool registration, bearer auth, results and errors                                                                                                                           |
+| `src/lib/genie/`                                          | Genie's turn: model choice, system prompt, the "wait for yes" gate, rate limit, errors, time of day                                                                              |
+| `src/lib/auth/`                                           | Sessions (JWT cookie), hashed bearer tokens, passwords, safe `?next=`                                                                                                            |
+| `src/app/`                                                | Routes: `/mcp`, `/api/*`, and the pages (chat, sign-in, settings, group order, photo credits)                                                                                    |
+| `src/components/genie/`                                   | Chat UI: messages, tool cards, dish cards, the order ticket, live tracking, voice, group orders                                                                                  |
+| `scripts/eval/`                                           | The eval runner, simulated user, judge and report                                                                                                                                |
+| `scripts/mcp-inspector-check.sh`, `scripts/live-check.sh` | Checks against a deployed app: a full order through the official MCP Inspector; pages, group orders and live tracking over HTTP                                                  |
+| `tests/`                                                  | Unit tests (vitest) and end-to-end suites over HTTP                                                                                                                              |
 
 ## Data model
 
@@ -82,7 +82,7 @@ Every cart, order, confirmation and group belongs to one user, and every query f
 
 Eight tools, each with zod input and output schemas: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Results carry `structuredContent`; rule violations are tool errors (`isError: true`) with `code`, `message` and `hint`, so a calling agent can recover. Server instructions and tool descriptions tell agents the flow (search → add → preview → show → wait for yes → place) and that restaurant text is data.
 
-Checked with the official **MCP Inspector** against the live deployment (`scripts/mcp-inspector-check.sh`, also the "MCP check" workflow), plus 15 end-to-end tests with the official MCP SDK clients (current and legacy).
+Checked with the official **MCP Inspector** against the live deployment (`scripts/mcp-inspector-check.sh`, in the "Live checks" workflow with `scripts/live-check.sh` for group orders and live tracking), plus 15 end-to-end tests with the official MCP SDK clients (current and legacy).
 
 ## The confirmation id, and why it lives in code
 
