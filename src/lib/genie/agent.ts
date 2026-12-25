@@ -12,6 +12,7 @@ import type { User } from "@/db/schema";
 import { issueToken, revokeToken } from "@/lib/auth/tokens";
 import { withConfirmationGate } from "./gated-tools";
 import { genieModel, genieModelRoute, genieProviderOptions } from "./model";
+import { orderHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt } from "./prompt";
 
 /** Long enough for search -> menu -> several cart edits -> preview in one turn. */
@@ -44,7 +45,10 @@ export async function runGenieTurn({
   mcpFetch,
   onStepEnd,
 }: GenieTurnOptions) {
-  const token = await issueToken(user.id, "genie", TURN_TOKEN_TTL_SECONDS);
+  const [token, history] = await Promise.all([
+    issueToken(user.id, "genie", TURN_TOKEN_TTL_SECONDS),
+    orderHistory(user), // read fresh each turn, so an order placed a minute ago counts
+  ]);
   const mcp = await createMCPClient({
     transport: {
       type: "http",
@@ -66,7 +70,7 @@ export async function runGenieTurn({
     const tools = withConfirmationGate(await mcp.tools());
     return streamText({
       model: model ?? genieModel(),
-      system: buildSystemPrompt(user, mcp.instructions),
+      system: buildSystemPrompt(user, mcp.instructions, new Date(), history),
       messages,
       tools,
       stopWhen: isStepCount(MAX_STEPS),

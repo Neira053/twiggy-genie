@@ -10,6 +10,7 @@ import { createEvalUser, EvalProfileInput, SignupInput, signup, updateProfile } 
 import { searchRestaurants, getMenu } from "@/lib/commerce/catalog";
 import { addToCart, clearCart, viewCart } from "@/lib/commerce/cart";
 import { previewOrder, placeOrder, trackOrder, cancelOrder } from "@/lib/commerce/orders";
+import { orderHistory } from "@/lib/commerce/history";
 import { checkDish } from "@/lib/diet";
 import { CommerceError } from "@/lib/errors";
 import { userFromToken } from "@/lib/auth/tokens";
@@ -484,5 +485,50 @@ describe("closed restaurant at order time", () => {
         .set({ isOpen: true })
         .where(and(eq(restaurants.id, d.restaurantId), ne(restaurants.id, "R013")));
     }
+  });
+});
+
+describe("order history (the usual, same as last time)", () => {
+  async function order(user: User, dishIds: string[]) {
+    await clearCart(user);
+    for (const id of dishIds) await addToCart(user, { dish_id: id });
+    const p = await previewOrder(user);
+    const placed = await placeOrder(user, { confirmation_id: p.confirmation_id });
+    await new Promise((r) => setTimeout(r, 15)); // distinct placed_at, so newest-first is well defined
+    return placed;
+  }
+
+  it("counts each order once per dish, leaves out cancelled orders and other users' orders", async () => {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru", budget: 5000 });
+    const someoneElse = await makeUser({ diet: "veg", city: "Bengaluru", budget: 5000 });
+    expect(await orderHistory(user)).toEqual({ recent: [], favourites: [], usual: null });
+
+    const [dosa] = await db.select().from(dishes).where(eq(dishes.id, "D0001"));
+    const side = await findDish(
+      "Bengaluru",
+      (d) => d.restaurantId === dosa.restaurantId && d.id !== dosa.id && d.vegType === "veg",
+    );
+
+    await order(user, [dosa.id, side.id]);
+    await order(user, [dosa.id]);
+    const cancelled = await order(user, [side.id]);
+    await cancelOrder(user, { order_id: cancelled.order_id });
+
+    const history = await orderHistory(user);
+    expect(history.recent.map((o) => o.items.map((i) => i.dish_id))).toEqual([[dosa.id], [dosa.id, side.id]]);
+    expect(history.usual).toMatchObject({ dish_id: dosa.id, times_ordered: 2, restaurant_id: dosa.restaurantId });
+    expect(history.favourites.map((f) => [f.dish_id, f.times_ordered])).toEqual([
+      [dosa.id, 2],
+      [side.id, 1],
+    ]);
+    expect((await orderHistory(someoneElse)).recent).toHaveLength(0);
+  });
+
+  it("has no usual until a dish has been ordered twice", async () => {
+    const user = await makeUser({ diet: "veg", city: "Bengaluru", budget: 5000 });
+    await order(user, ["D0001"]);
+    const history = await orderHistory(user);
+    expect(history.recent).toHaveLength(1);
+    expect(history.usual).toBeNull();
   });
 });

@@ -18,16 +18,17 @@ const STEP_LABEL: Record<string, string> = {
 
 const ACTIVE_ORDER_POLL_MS = 10_000;
 
-export type Ticket = { cart: CartOutput | null; order: OrderOutput | null };
+/** `orders` is the user's recent orders, newest first; `order` is the latest of them. */
+export type Ticket = { cart: CartOutput | null; order: OrderOutput | null; orders: OrderOutput[] };
 
 async function fetchTicket(): Promise<Ticket> {
   const [cartRes, ordersRes] = await Promise.all([fetch("/api/cart"), fetch("/api/orders")]);
   const cart = cartRes.ok ? ((await cartRes.json()) as CartOutput) : null;
-  const order = ordersRes.ok ? (((await ordersRes.json()).orders as OrderOutput[])[0] ?? null) : null;
-  return { cart, order };
+  const orders = ordersRes.ok ? ((await ordersRes.json()).orders as OrderOutput[]) : [];
+  return { cart, order: orders[0] ?? null, orders };
 }
 
-const hasItems = (cart: CartOutput | null): cart is CartOutput => cart !== null && cart.items.length > 0;
+export const hasItems = (cart: CartOutput | null): cart is CartOutput => cart !== null && cart.items.length > 0;
 const isActive = (order: OrderOutput | null) =>
   order !== null && order.status !== "DELIVERED" && order.status !== "CANCELLED";
 
@@ -38,7 +39,7 @@ const isActive = (order: OrderOutput | null) =>
  * is on its way.
  */
 export function useTicket(refreshKey: number): Ticket {
-  const [ticket, setTicket] = useState<Ticket>({ cart: null, order: null });
+  const [ticket, setTicket] = useState<Ticket>({ cart: null, order: null, orders: [] });
   const [pollTick, setPollTick] = useState(0);
 
   useEffect(() => {

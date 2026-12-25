@@ -12,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Profile } from "@/lib/commerce/users";
 import { cn } from "@/lib/utils";
+import type { Favourite } from "@/lib/commerce/history";
 import { ChatActionsProvider } from "./chat-actions";
+import { PastOrders } from "./past-orders";
 import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
@@ -93,6 +95,7 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
       >
         <ProfileChips profile={profile} />
         <OrderTicket ticket={ticket} />
+        <PastOrders ticket={ticket} />
         <nav className="-ml-3 flex gap-1 lg:mt-auto">
           <Button asChild variant="ghost" size="sm" className="hover:bg-paper/60 hover:text-ink">
             <Link href="/settings">Settings</Link>
@@ -109,8 +112,26 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
   );
 }
 
-function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string) => void }) {
+function Welcome({
+  profile,
+  usual,
+  onPick,
+}: {
+  profile: Profile;
+  usual: Favourite | null;
+  onPick: (text: string) => void;
+}) {
   const allergens = allergenNames(profile).join(", ");
+  const starters = usual
+    ? [
+        {
+          label: `Your usual: ${usual.name} from ${usual.restaurant_name}`,
+          text: `Order my usual: ${usual.name} from ${usual.restaurant_name}`,
+          tone: "bg-ink text-paper",
+        },
+        ...STARTERS.map((s) => ({ ...s, label: s.text })),
+      ]
+    : STARTERS.map((s) => ({ ...s, label: s.text }));
   return (
     <div className="flex flex-col items-start gap-6 pt-[6vh]">
       <GenieMark className="size-12" />
@@ -122,7 +143,7 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
         {allergens && ` and skip ${allergens}`}, and never orders until you say yes.
       </p>
       <ul className="flex flex-wrap gap-2">
-        {STARTERS.map((s) => (
+        {starters.map((s) => (
           <li key={s.text}>
             <button
               type="button"
@@ -133,7 +154,7 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
                 s.tone,
               )}
             >
-              {s.text}
+              {s.label}
             </button>
           </li>
         ))}
@@ -142,7 +163,7 @@ function Welcome({ profile, onPick }: { profile: Profile; onPick: (text: string)
   );
 }
 
-export function GenieApp({ profile }: { profile: Profile }) {
+export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: Favourite | null }) {
   // A reply that ends early without you pressing stop was cut short by the server's time limit.
   const stoppedByYou = useRef(false);
   const [cutShort, setCutShort] = useState(false);
@@ -185,15 +206,15 @@ export function GenieApp({ profile }: { profile: Profile }) {
   }
 
   return (
-    <div className="flex h-dvh flex-col lg:flex-row">
-      <OrderPanel profile={profile} refreshKey={ticketRefreshKey} />
+    <ChatActionsProvider value={chatActions}>
+      <div className="flex h-dvh flex-col lg:flex-row">
+        <OrderPanel profile={profile} refreshKey={ticketRefreshKey} />
 
-      <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat with Genie">
-        <ChatActionsProvider value={chatActions}>
+        <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat with Genie">
           <Conversation contextRef={conversation}>
             <ConversationContent className="mx-auto w-full max-w-2xl gap-6 px-4 py-8 sm:px-8">
               {messages.length === 0 ? (
-                <Welcome profile={profile} onPick={send} />
+                <Welcome profile={profile} usual={usual} onPick={send} />
               ) : (
                 messages.map((m) => <ChatMessage key={m.id} message={m} />)
               )}
@@ -213,66 +234,66 @@ export function GenieApp({ profile }: { profile: Profile }) {
             </ConversationContent>
             <ConversationScrollButton />
           </Conversation>
-        </ChatActionsProvider>
 
-        <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
-          {(error || cutShort) && (
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-rose-soft px-3 py-2 text-sm text-rose-ink">
-              <span>{error ? chatErrorText(error) : CUT_SHORT_TEXT}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setCutShort(false);
-                  void regenerate();
-                }}
-              >
-                Try again
-              </Button>
-            </div>
-          )}
-          <form
-            onSubmit={onSubmit}
-            className="flex items-end gap-2 rounded-2xl bg-paper p-2 text-ink focus-within:ring-2 focus-within:ring-rose"
-          >
-            <Textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="Tell Genie what you'd like to eat"
-              aria-label="Message Genie"
-              maxLength={MAX_MESSAGE_CHARS}
-              className="max-h-40 min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
-              rows={1}
-            />
-            {busy ? (
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="rounded-full"
-                onClick={() => {
-                  stoppedByYou.current = true;
-                  void stop();
-                }}
-                aria-label="Stop"
-              >
-                <SquareIcon className="size-4" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="icon"
-                className="rounded-full bg-rose text-ink hover:bg-rose/80 disabled:opacity-60"
-                disabled={!input.trim()}
-                aria-label="Send"
-              >
-                <ArrowUpIcon className="size-4" />
-              </Button>
+          <div className="mx-auto w-full max-w-2xl space-y-2 px-4 pb-4 sm:px-8 sm:pb-6">
+            {(error || cutShort) && (
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-rose-soft px-3 py-2 text-sm text-rose-ink">
+                <span>{error ? chatErrorText(error) : CUT_SHORT_TEXT}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setCutShort(false);
+                    void regenerate();
+                  }}
+                >
+                  Try again
+                </Button>
+              </div>
             )}
-          </form>
-        </div>
-      </section>
-    </div>
+            <form
+              onSubmit={onSubmit}
+              className="flex items-end gap-2 rounded-2xl bg-paper p-2 text-ink focus-within:ring-2 focus-within:ring-rose"
+            >
+              <Textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Tell Genie what you'd like to eat"
+                aria-label="Message Genie"
+                maxLength={MAX_MESSAGE_CHARS}
+                className="max-h-40 min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
+                rows={1}
+              />
+              {busy ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => {
+                    stoppedByYou.current = true;
+                    void stop();
+                  }}
+                  aria-label="Stop"
+                >
+                  <SquareIcon className="size-4" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="rounded-full bg-rose text-ink hover:bg-rose/80 disabled:opacity-60"
+                  disabled={!input.trim()}
+                  aria-label="Send"
+                >
+                  <ArrowUpIcon className="size-4" />
+                </Button>
+              )}
+            </form>
+          </div>
+        </section>
+      </div>
+    </ChatActionsProvider>
   );
 }
