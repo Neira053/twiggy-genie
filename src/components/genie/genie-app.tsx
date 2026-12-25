@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Profile } from "@/lib/commerce/users";
 import { cn } from "@/lib/utils";
 import type { Favourite } from "@/lib/commerce/history";
+import { STARTERS, type MealTime } from "@/lib/genie/meal-time";
 import { ChatActionsProvider } from "./chat-actions";
 import { PastOrders } from "./past-orders";
 import { ChatMessage } from "./chat-message";
@@ -31,12 +32,6 @@ import {
 } from "./chat-state";
 import { LiveTracking, useOrderUpdates } from "./live-tracking";
 import { useVoice } from "./voice";
-
-const STARTERS = [
-  "Something spicy under ₹300 that arrives in 30 minutes",
-  "A light lunch, nothing fried",
-  "A dessert under ₹150",
-];
 
 const CART_TOOLS = new Set(["add_to_cart", "preview_order", "place_order", "cancel_order"]);
 
@@ -127,10 +122,12 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
 function Welcome({
   profile,
   usual,
+  mealTime,
   onPick,
 }: {
   profile: Profile;
   usual: Favourite | null;
+  mealTime: MealTime;
   onPick: (text: string) => void;
 }) {
   const allergens = allergenNames(profile).join(", ");
@@ -143,7 +140,7 @@ function Welcome({
           },
         ]
       : []),
-    ...STARTERS.map((text) => ({ label: text, text })),
+    ...STARTERS[mealTime].map((text) => ({ label: text, text })),
   ];
   return (
     <div className="flex flex-col items-start gap-6 pt-[6vh]">
@@ -175,7 +172,15 @@ function Welcome({
   );
 }
 
-export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: Favourite | null }) {
+export function GenieApp({
+  profile,
+  usual = null,
+  mealTime,
+}: {
+  profile: Profile;
+  usual?: Favourite | null;
+  mealTime: MealTime;
+}) {
   // A reply that ends early without you pressing stop was cut short by the server's time limit.
   const stoppedByYou = useRef(false);
   const [cutShort, setCutShort] = useState(false);
@@ -237,7 +242,7 @@ export function GenieApp({ profile, usual = null }: { profile: Profile; usual?: 
           <Conversation contextRef={conversation}>
             <ConversationContent className="mx-auto w-full max-w-2xl gap-6 px-4 py-8 sm:px-8">
               {messages.length === 0 ? (
-                <Welcome profile={profile} usual={usual} onPick={send} />
+                <Welcome profile={profile} usual={usual} mealTime={mealTime} onPick={send} />
               ) : (
                 messages.map((m) => <ChatMessage key={m.id} message={m} />)
               )}

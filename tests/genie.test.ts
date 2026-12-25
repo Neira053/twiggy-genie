@@ -29,6 +29,7 @@ import { speakableText, voiceErrorText } from "@/components/genie/voice";
 import { genieTurnErrorText } from "@/lib/genie/turn-error";
 import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
+import { mealTimeAt, STARTERS } from "@/lib/genie/meal-time";
 import { reorderText } from "@/components/genie/past-orders";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
@@ -757,5 +758,41 @@ describe("live order tracking in the chat", () => {
     expect(placedOrderId([])).toBeNull();
     expect(placedOrderId([refused])).toBeNull();
     expect(placedOrderId([placed("o1"), placed("o2"), refused])).toBe("o2");
+  });
+});
+
+describe("suggestions for the time of day (India time)", () => {
+  it.each([
+    ["2026-12-25T02:00:00Z", "breakfast"], // 7:30 am
+    ["2026-12-25T05:29:00Z", "breakfast"], // 10:59 am
+    ["2026-12-25T05:30:00Z", "lunch"], // 11:00 am
+    ["2026-12-25T10:30:00Z", "evening snacks"], // 4:00 pm
+    ["2026-12-25T13:30:00Z", "dinner"], // 7:00 pm
+    ["2026-12-25T17:30:00Z", "late night"], // 11:00 pm
+    ["2026-12-25T23:29:00Z", "late night"], // 4:59 am
+    ["2026-12-25T23:30:00Z", "breakfast"], // 5:00 am
+  ])("%s is %s", (iso, meal) => {
+    expect(mealTimeAt(new Date(iso))).toBe(meal);
+  });
+
+  it("gives three different starters for each part of the day, and tells Genie the time", () => {
+    for (const starters of Object.values(STARTERS)) expect(new Set(starters).size).toBe(3);
+    const user = {
+      name: "Asha",
+      diet: "veg",
+      allergens: [],
+      city: "Pune",
+      addressLine: "FC Road",
+      defaultBudget: 500,
+      budgetSet: false,
+    };
+    const prompt = buildSystemPrompt(
+      user as unknown as User,
+      undefined,
+      new Date("2026-12-25T14:00:00Z"),
+      EMPTY_HISTORY,
+    );
+    expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
+    expect(prompt).toMatch(/fit the time of day/);
   });
 });
