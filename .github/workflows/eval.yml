@@ -9,9 +9,9 @@ on:
         description: "Twiggy URL to evaluate, e.g. https://your-app.vercel.app"
         required: true
       check:
-        description: "What to run: the sample intents, a refund conversation (support-check.ts) or a Hindi one (hindi-check.ts)"
+        description: "What to run: the sample intents, a refund conversation (support-check.ts) a Hindi one (hindi-check.ts) or the multi-turn edits (edit-check.ts)"
         type: choice
-        options: [intents, refund conversation, hindi conversation]
+        options: [intents, refund conversation, hindi conversation, multi-turn edits]
         default: intents
       ids:
         description: "Intent ids, e.g. 1-25 (blank runs all 40)"
@@ -61,6 +61,13 @@ jobs:
       - name: Run a Hindi conversation end to end
         if: inputs.check == 'hindi conversation'
         run: npx tsx scripts/eval/hindi-check.ts --base-url "$BASE_URL" --turn-gap "$TURN_GAP"
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          TURN_GAP: ${{ inputs.turn_gap }}
+
+      - name: Run the multi-turn edits end to end
+        if: inputs.check == 'multi-turn edits'
+        run: npx tsx scripts/eval/edit-check.ts --base-url "$BASE_URL" --turn-gap "$TURN_GAP"
         env:
           BASE_URL: ${{ inputs.base_url }}
           TURN_GAP: ${{ inputs.turn_gap }}
