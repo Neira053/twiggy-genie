@@ -111,7 +111,7 @@ Every run's report, with full transcripts, is in that run's `eval-results` artif
 
 ## Asking for food Twiggy can't serve, live
 
-`scripts/eval/unavailable-check.ts` (or **Actions → Evals → Run workflow**, check: _unavailable food_) is a veg user in Delhi asking for a brownie (every brownie there has egg), then an eggless cake (nobody sells cake), then other desserts. It passes when Genie gives the reason and shows no other dishes for the first two, shows desserts once asked, and adds or orders nothing.
+`scripts/eval/unavailable-check.ts` (or **Actions → Evals → Run workflow**, check: _unavailable food_) is a veg user in Delhi asking for a brownie (every brownie there has egg), then an eggless cake (nobody sells cake), then other desserts. It passes when Genie gives the reason and shows no other dishes for the first two, shows desserts once asked, and adds or orders nothing. Last run, on the live app at `f94e286` (26 Dec 2026, 08:39 UTC): all 4 checks passed. Genie answered "The brownies here all have egg, which your veg diet rules out. Want to see other desserts?" and "Twiggy has no cakes in Delhi. Want to see other desserts?", showing nothing else, then showed the dessert places once asked. The run before (at `6a5f1e7`, prompt only) failed: for the cake, Genie showed desserts in the same turn, which led to the search gate.
 
 ## Multi-turn edits, live
 
