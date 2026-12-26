@@ -10,7 +10,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { isStepCount, streamText, type LanguageModel, type ModelMessage } from "ai";
 import type { User } from "@/db/schema";
 import { issueToken, revokeToken } from "@/lib/auth/tokens";
-import { withConfirmationGate } from "./gated-tools";
+import { withConfirmationGate, withSearchGate } from "./gated-tools";
 import { genieModel, genieModelRoute, genieProviderOptions } from "./model";
 import { orderHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt } from "./prompt";
@@ -67,7 +67,7 @@ export async function runGenieTurn({
   };
 
   try {
-    const tools = withConfirmationGate(await mcp.tools());
+    const tools = withSearchGate(withConfirmationGate(await mcp.tools()));
     return streamText({
       model: model ?? genieModel(),
       system: buildSystemPrompt(user, mcp.instructions, new Date(), history),

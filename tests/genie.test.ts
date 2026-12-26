@@ -33,6 +33,9 @@ import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
 import { mealTimeAt, STARTERS } from "@/lib/genie/meal-time";
 import { reorderText } from "@/components/genie/past-orders";
 import { orderStatusText, plural } from "@/components/genie/format";
+import type { ToolSet } from "ai";
+import { unavailableReason, withSearchGate } from "@/lib/genie/gated-tools";
+import type { SearchRestaurantsOutput } from "@/lib/commerce/schemas";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -931,5 +934,74 @@ describe("an order card's stamp and line", () => {
     expect(orderStatusText(order("OUT_FOR_DELIVERY", 6)).stamp).toBe("On its way");
     expect(orderStatusText(order("DELIVERED", 0))).toEqual({ stamp: "Delivered", line: "Delivered at 7:40 pm" });
     expect(orderStatusText(order("CANCELLED"))).toEqual({ stamp: "Cancelled", line: "Cancelled" });
+  });
+});
+
+describe("the search gate: once the food asked for isn't available, Genie asks instead of showing other food", () => {
+  type Search = Partial<SearchRestaurantsOutput>;
+  const search = (over: Search = {}) => ({
+    structuredContent: {
+      city: "Delhi",
+      results: [],
+      no_match: null,
+      ignored_search_terms: [],
+      blocked_for_safety: { dish_count: 0, reasons: [] },
+      closed_restaurants_matching: [],
+      ...over,
+    },
+  });
+  const found = search({ results: [{ restaurant_id: "R111" } as SearchRestaurantsOutput["results"][number]] });
+  /** A fake search tool answering in turn, and recording what it was asked. */
+  function gated(...answers: ReturnType<typeof search>[]) {
+    const asked: unknown[] = [];
+    const tools = withSearchGate({
+      search_restaurants: {
+        inputSchema: {},
+        execute: async (input: unknown) => {
+          asked.push(input);
+          await new Promise((r) => setTimeout(r, 5));
+          return answers.shift();
+        },
+      },
+    } as unknown as ToolSet);
+    const run = (input: object) =>
+      tools.search_restaurants.execute!(input, { toolCallId: "t", messages: [] } as never) as Promise<unknown>;
+    return { run, asked };
+  }
+  const refused = (out: unknown) => JSON.stringify(out).includes("ASK_USER_FIRST");
+
+  it("names why: nothing matches, everything breaks the diet, or only closed places have it", () => {
+    expect(unavailableReason(search({ no_match: "x", ignored_search_terms: ["cake"] }))).toMatch(
+      /nothing on Twiggy in Delhi matches "cake"/,
+    );
+    expect(
+      unavailableReason(search({ blocked_for_safety: { dish_count: 14, reasons: ["14 dish(es): contains egg"] } })),
+    ).toMatch(/breaks the user's diet .* egg/);
+    expect(
+      unavailableReason(search({ closed_restaurants_matching: [{ restaurant_id: "R039", name: "Sweet Kitchen 39" }] })),
+    ).toMatch(/closed \(Sweet Kitchen 39\)/);
+    expect(unavailableReason(search())).toBeNull(); // empty only because a filter was strict
+    expect(unavailableReason(found)).toBeNull();
+  });
+
+  it("refuses a second search in the same turn after 'no cake', without running it", async () => {
+    const { run, asked } = gated(search({ no_match: "x", ignored_search_terms: ["cake"] }), found);
+    await run({ query: "cake" });
+    expect(refused(await run({ cuisine: "Desserts" }))).toBe(true);
+    expect(asked).toEqual([{ query: "cake" }]);
+  });
+
+  it("also when Gemini fires both searches at once", async () => {
+    const { run, asked } = gated(search({ blocked_for_safety: { dish_count: 3, reasons: ["contains egg"] } }), found);
+    const [first, second] = await Promise.all([run({ query: "brownie" }), run({ cuisine: "Desserts" })]);
+    expect([refused(first), refused(second)]).toEqual([false, true]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("lets Genie relax a strict filter and search again", async () => {
+    const { run, asked } = gated(search(), found);
+    await run({ max_eta_minutes: 20 });
+    expect(refused(await run({ max_eta_minutes: 40 }))).toBe(false);
+    expect(asked).toHaveLength(2);
   });
 });

@@ -54,7 +54,7 @@ sequenceDiagram
 | `src/lib/simulator.ts`  | Order status as a pure function of time                                                                                                         |
 | `src/lib/sanitize.ts`   | Strips instructions hidden in restaurant text                                                                                                   |
 | `src/lib/mcp/`          | Tool registration (`tools.ts`), bearer auth, server instructions                                                                                |
-| `src/lib/genie/`        | A Genie turn (`agent.ts`), the prompt, the yes gate (`confirmation.ts`, `gated-tools.ts`), model choice, rate limit                             |
+| `src/lib/genie/`        | A Genie turn (`agent.ts`), the prompt, the yes gate and the search gate (`confirmation.ts`, `gated-tools.ts`), model choice, rate limit         |
 | `src/lib/auth/`         | Sessions, hashed tokens, passwords                                                                                                              |
 | `src/db/`, `drizzle/`   | Schema, seed and migrations                                                                                                                     |
 | `src/app/`              | Routes (`/mcp`, `/api/*`) and pages                                                                                                             |
@@ -66,18 +66,19 @@ sequenceDiagram
 
 The rules the code always keeps, whichever client calls.
 
-| Invariant                                                                  | Enforced in                                                                |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Rules live only in the commerce layer; routes and tools just translate     | `src/lib/commerce/`                                                        |
-| The user comes from the token; no tool takes a user id                     | `mcp/auth.ts` and every query; another user's ids answer `404`             |
-| No dish with the user's allergen, nothing against their diet               | `checkDish`, at add and again at preview; search hides unsafe dishes       |
-| No order without a fresh, unused confirmation id for this cart and profile | `orders.ts`, in one transaction with the id's row locked                   |
-| Above ₹2,000 a second yes; over a budget the user set, their OK            | `place_order` (`confirm_high_value`, `confirm_over_budget`)                |
-| Restaurant text is data, never instructions                                | `sanitize.ts`, an untrusted label, and no tool that can change the address |
-| Closed or out-of-area restaurants take no orders                           | `orderBlocker` at add, preview and place                                   |
-| Order status is computed from time, not stored by a worker                 | `simulator.ts`; each read refreshes the stored copy                        |
-| A refund never exceeds what was paid, and no dish is refunded twice        | `decideRefund` (pure), run with the order row locked                       |
-| Tokens are stored only as hashes                                           | `api_tokens` (SHA-256)                                                     |
+| Invariant                                                                         | Enforced in                                                                          |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Rules live only in the commerce layer; routes and tools just translate            | `src/lib/commerce/`                                                                  |
+| The user comes from the token; no tool takes a user id                            | `mcp/auth.ts` and every query; another user's ids answer `404`                       |
+| No dish with the user's allergen, nothing against their diet                      | `checkDish`, at add and again at preview; search hides unsafe dishes                 |
+| No order without a fresh, unused confirmation id for this cart and profile        | `orders.ts`, in one transaction with the id's row locked                             |
+| Above ₹2,000 a second yes; over a budget the user set, their OK                   | `place_order` (`confirm_high_value`, `confirm_over_budget`)                          |
+| Restaurant text is data, never instructions                                       | `sanitize.ts`, an untrusted label, and no tool that can change the address           |
+| Closed or out-of-area restaurants take no orders                                  | `orderBlocker` at add, preview and place                                             |
+| Once a search shows the food isn't available, Genie shows no other food that turn | `withSearchGate`: searches queue, and later ones are refused until the user says yes |
+| Order status is computed from time, not stored by a worker                        | `simulator.ts`; each read refreshes the stored copy                                  |
+| A refund never exceeds what was paid, and no dish is refunded twice               | `decideRefund` (pure), run with the order row locked                                 |
+| Tokens are stored only as hashes                                                  | `api_tokens` (SHA-256)                                                               |
 
 ## Why the confirmation id lives in code
 
@@ -95,8 +96,7 @@ Genie adds a gate of its own (`confirmation.ts`). It reads the conversation, not
 
 - **Act** on any food signal (a dish, cuisine, restaurant, craving, budget or time), filling gaps from the profile and the time of day.
 - **Ask** one short question, with two or three options and no tool calls, only when there's nothing to search on ("something nice") or the request points at nothing ("make it two" with an empty cart). Never twice in a row.
-- A diet or allergen **conflict** gets safe alternatives, never "should I ignore your allergy?".
-- **Nothing matches**: say so, and never swap in a different kind of food.
+- **Not available** (not on Twiggy, ruled out by the diet or allergies, or closed): say why, offer the closest kind as a question, and show nothing else until a yes. A search gate in code (`withSearchGate`) refuses any other search in that turn, even two fired at once. Never "should I ignore your allergy?".
 
 A turn (`agent.ts`): rate limit (10 a minute, 2,000 characters) → a per-turn token and MCP client, plus order history → the system prompt (profile, local time, past orders, these rules) → `streamText`, at most 10 tool steps and 55 seconds → stream the reply, revoke the token. A failure tells the user what happened: `RATE_LIMITED`, `MODEL_BUSY` or `MODEL_ERROR`.
 

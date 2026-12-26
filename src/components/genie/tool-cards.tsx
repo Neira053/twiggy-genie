@@ -215,6 +215,9 @@ function RefusalCard({ output }: { output: unknown }) {
   if (err.code === "USER_CONFIRMATION_REQUIRED") {
     return <p className="text-xs text-pencil">Genie is waiting for your yes before ordering.</p>;
   }
+  if (err.code === "ASK_USER_FIRST") {
+    return <p className="text-xs text-pencil">Genie asks before showing other food.</p>;
+  }
   const alternatives = (err.details?.safe_alternatives ?? []) as { dish_id: string; name: string; price: number }[];
   return (
     <Panel className="flex items-start justify-between gap-4 border-transparent bg-honey-soft">

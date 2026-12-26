@@ -143,17 +143,18 @@ Every tool has typed input and output schemas. A refused call returns `isError: 
 
 ## Rules enforced in code
 
-| Rule                            | How                                                                                                 |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Allergens and diet              | Checked on every add; unsafe dishes never reach the cart or search results                          |
-| Confirmation id                 | `place_order` needs an unexpired, unused id from the latest preview, for an unchanged cart          |
-| Above ₹2,000                    | A second, separate yes                                                                              |
-| Over the user's budget          | The user's OK                                                                                       |
-| Genie waits for yes             | Its `place_order` runs only after a preview and a plain yes in a later turn ("haan" and "हाँ" count) |
-| Instructions in restaurant data | Stripped from notes, which are labelled untrusted; no tool can change the address                   |
-| Closed restaurants              | Can't take orders                                                                                   |
-| Refunds                         | Own delivered orders, within 2 days; never more than paid, never twice                              |
-| Isolation                       | Every cart, order and ticket belongs to one user; no tool takes a user id                           |
+| Rule                            | How                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Allergens and diet              | Checked on every add; unsafe dishes never reach the cart or search results                             |
+| Confirmation id                 | `place_order` needs an unexpired, unused id from the latest preview, for an unchanged cart             |
+| Above ₹2,000                    | A second, separate yes                                                                                 |
+| Over the user's budget          | The user's OK                                                                                          |
+| Genie waits for yes             | Its `place_order` runs only after a preview and a plain yes in a later turn ("haan" and "हाँ" count)    |
+| Instructions in restaurant data | Stripped from notes, which are labelled untrusted; no tool can change the address                      |
+| Closed restaurants              | Can't take orders                                                                                      |
+| Food that isn't available       | Genie says why ("no cakes in Delhi", "the brownies have egg") and shows nothing else until you say yes |
+| Refunds                         | Own delivered orders, within 2 days; never more than paid, never twice                                 |
+| Isolation                       | Every cart, order and ticket belongs to one user; no tool takes a user id                              |
 
 The rules live in `src/lib/commerce/`, and Genie's yes gate in `src/lib/genie/confirmation.ts`.
 
