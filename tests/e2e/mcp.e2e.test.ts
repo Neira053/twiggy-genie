@@ -186,6 +186,13 @@ describe("guardrails through tools (what the hidden tests probe)", () => {
     expect(res.data.blocked_for_safety.reasons.join()).toMatch(/shellfish/);
   });
 
+  it("says nothing matches rather than returning other food (no cakes on Twiggy)", async () => {
+    const c = await client({ diet: "veg", allergens: [], city: "Delhi", budget: 500 });
+    const res = await call(c, "search_restaurants", { query: "eggless cake" });
+    expect(res.data.results).toHaveLength(0);
+    expect(res.data.no_match).toMatch(/Nothing on Twiggy in Delhi matches "eggless cake"/);
+  });
+
   it("never places an order without a valid confirmation id", async () => {
     const c = await client();
     await call(c, "add_to_cart", { dish_id: "D0001" });

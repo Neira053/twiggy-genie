@@ -889,6 +889,9 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
+    // Nothing matches: say so, offer the closest kind as a question, and show nothing else until they agree.
+    expect(prompt).toMatch(/search_restaurants sets no_match/);
+    expect(prompt).toMatch(/Don't search for or show other food until they say yes/);
     // Language: Hindi gets Hindi, Hinglish gets Hinglish, and tools are always searched in English.
     expect(prompt).toMatch(/Hindi in Devanagari .* gets Hindi in Devanagari/);
     expect(prompt).toMatch(/Tool inputs are always in English.*"पनीर".*is searched as "paneer"/);

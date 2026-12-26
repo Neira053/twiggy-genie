@@ -94,18 +94,20 @@ export async function searchRestaurants(user: User, input: SearchRestaurantsInpu
     .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
     .where(eq(restaurants.city, user.city));
 
-  // Words that match nothing on this city's menus ("comfort food") are dropped and
-  // reported, instead of silently returning zero results.
+  // Words that match nothing on this city's menus are dropped and reported, so "comfort
+  // paneer" still finds paneer. If no word matches ("cake" where nobody sells cake), there
+  // are no results: showing other food would swap what the user asked for.
   const words = queryTokens(input.query);
   const ignoredTerms = words.filter((w) => !rows.some((r) => tokenMatches(w, r.dish, r.restaurant)));
   const tokens = words.filter((w) => !ignoredTerms.includes(w));
+  const noMatch = words.length > 0 && tokens.length === 0;
 
   const candidates = new Map<string, Candidate>();
   const closedMatches = new Map<string, string>();
   const blockedReasons = new Map<string, number>();
   let blockedCount = 0;
 
-  for (const { restaurant, dish } of rows) {
+  for (const { restaurant, dish } of noMatch ? [] : rows) {
     if (!input.include_closed && !restaurant.isOpen) {
       // Remember closed places the user asked for by name, so the agent can say "it's closed" rather than "not found".
       if (tokens.length && matchesAllTokens(tokens, dish, restaurant))
@@ -157,6 +159,9 @@ export async function searchRestaurants(user: User, input: SearchRestaurantsInpu
         .map(([reason, count]) => `${count} dish(es): ${reason}`),
     },
     ignored_search_terms: ignoredTerms,
+    no_match: noMatch
+      ? `Nothing on Twiggy in ${user.city} matches "${ignoredTerms.join(" ")}". If that's the food the user wants, tell them it isn't available here and ask before suggesting anything else; if it only describes the food, search again without it.`
+      : null,
     closed_restaurants_matching: [...closedMatches].map(([restaurant_id, name]) => ({ restaurant_id, name })),
     unknown_allergens_ignored: unknown,
   };

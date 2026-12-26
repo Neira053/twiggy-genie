@@ -53,7 +53,9 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
   if (data.results.length === 0) {
     return (
       <Panel className="text-pencil">
-        Nothing matched in {data.city}.
+        {data.no_match
+          ? `No "${data.ignored_search_terms.join(" ")}" on Twiggy in ${data.city}.`
+          : `Nothing matched in ${data.city}.`}
         {data.closed_restaurants_matching.length > 0 &&
           ` ${data.closed_restaurants_matching.map((r) => r.name).join(", ")} is closed right now.`}
         {data.blocked_for_safety.dish_count > 0 &&

@@ -155,6 +155,12 @@ export const SearchRestaurantsOutput = z.object({
   ignored_search_terms: z
     .array(z.string())
     .describe("Words from the query that match nothing on menus in this city, so they were ignored."),
+  no_match: z
+    .string()
+    .nullable()
+    .describe(
+      "Set when no word of the query matches anything in the user's city: there are no results, and the agent should say so rather than offer other food.",
+    ),
   closed_restaurants_matching: z
     .array(z.object({ restaurant_id: z.string(), name: z.string() }))
     .describe("Closed restaurants that match the query. They exist but can't take orders right now."),

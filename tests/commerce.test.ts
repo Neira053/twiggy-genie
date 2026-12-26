@@ -130,6 +130,25 @@ describe("search_restaurants", () => {
     expect(out.blocked_for_safety.reasons.join()).toMatch(/shellfish/);
   });
 
+  it("says so when nothing in the city matches, instead of showing other food (no cakes on Twiggy)", async () => {
+    const user = await makeUser({ diet: "veg", city: "Delhi" });
+    const out = await searchRestaurants(user, { query: "eggless cake", veg_only: true });
+    expect(out).toMatchObject({ results: [], total_found: 0, ignored_search_terms: ["eggless", "cake"] });
+    expect(out.no_match).toMatch(
+      /^Nothing on Twiggy in Delhi matches "eggless cake"\. If that's the food .* search again without it\.$/,
+    );
+  });
+
+  it("drops only the words that match nothing when others do, and searches everything for request words alone", async () => {
+    const user = await makeUser({ diet: "veg", city: "Delhi" });
+    const paneer = await searchRestaurants(user, { query: "comfort paneer" });
+    expect(paneer).toMatchObject({ ignored_search_terms: ["comfort"], no_match: null });
+    expect(paneer.results.flatMap((r) => r.top_matches).every((d) => /paneer/i.test(d.name))).toBe(true);
+    const anything = await searchRestaurants(user, { query: "something spicy please" });
+    expect(anything).toMatchObject({ ignored_search_terms: [], no_match: null });
+    expect(anything.results.length).toBeGreaterThan(0);
+  });
+
   it("applies price, spice and ETA filters", async () => {
     const user = await makeUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
     const out = await searchRestaurants(user, { max_price: 300, min_spice: 4, max_eta_minutes: 40 });

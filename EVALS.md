@@ -109,7 +109,7 @@ Every run's report, with full transcripts, is in that run's `eval-results` artif
 
 ## Multi-turn edits, live
 
-`scripts/eval/edit-check.ts` (or **Actions → Evals → Run workflow**, check: _multi-turn edits_) runs the brief's two examples with the real model: Genie adds a spicy paneer dish, then hears "make it two", then "swap the paneer for something less spicy". It passes when the cart holds two of the dish, then no longer holds it and holds a milder dish instead, and nothing is ordered without a yes.
+`scripts/eval/edit-check.ts` (or **Actions → Evals → Run workflow**, check: _multi-turn edits_) runs the brief's two examples with the real model: Genie adds a spicy paneer dish, then hears "make it two", then "swap the paneer for something less spicy". It passes when the cart holds two of the dish, then no longer holds it and holds a milder dish instead, and nothing is ordered without a yes. Last run, on the live app at `c4d0f1c` (26 Dec 2026, 08:06 UTC): all 5 checks passed. Genie added a Kadai Paneer (spice 4), set it to two, then took it out and added two Paneer Butter Masala from the same restaurant, previewed the order and waited for a yes.
 
 ## A Hindi conversation, live
 
