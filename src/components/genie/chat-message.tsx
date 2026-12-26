@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 import { getToolOrDynamicToolName, isToolUIPart } from "ai";
 import { LoaderCircleIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { hasDevanagari } from "@/lib/genie/language";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
 import { GenieMark } from "./genie-mark";
 import { TOOL_ACTIVITY, ToolCard } from "./tool-cards";
@@ -49,7 +50,10 @@ export function ChatMessage({ message }: { message: UIMessage }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
     return (
-      <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-ink px-4 py-2.5 break-words whitespace-pre-wrap text-paper">
+      <div
+        lang={hasDevanagari(text) ? "hi" : undefined}
+        className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-ink px-4 py-2.5 break-words whitespace-pre-wrap text-paper"
+      >
         {text}
       </div>
     );
@@ -66,6 +70,7 @@ export function ChatMessage({ message }: { message: UIMessage }) {
               // Genie's words get a bubble of their own: white, where yours are navy.
               <div
                 key={key}
+                lang={hasDevanagari(part.text) ? "hi" : undefined}
                 className="w-fit max-w-full rounded-2xl rounded-tl-md border border-line bg-paper px-4 py-2.5 shadow-sm"
               >
                 <MessageResponse>{part.text}</MessageResponse>

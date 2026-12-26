@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/bricolage-grotesque";
+// Hindi letters, which Figtree and Bricolage don't have; downloaded only when Hindi text appears.
+import "@fontsource-variable/noto-sans-devanagari";
 import "./globals.css";
 
 export const metadata: Metadata = {

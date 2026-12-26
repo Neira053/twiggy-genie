@@ -12,8 +12,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, sans-serif;
+  --font-sans: "Figtree Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    "Bricolage Grotesque Variable", "Figtree Variable", "Noto Sans Devanagari Variable", ui-sans-serif, sans-serif;
 
   /* Brand palette */
   --color-cream: var(--cream);
