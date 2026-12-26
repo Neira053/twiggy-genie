@@ -22,7 +22,14 @@ import {
   genieModelRoute,
   genieProviderOptions,
 } from "@/lib/genie/model";
-import { awaitingConfirmation, chatErrorText, placedOrderId, replyText } from "@/components/genie/chat-state";
+import {
+  asksAboutGroupOrder,
+  awaitingConfirmation,
+  chatErrorText,
+  placedOrderId,
+  replyText,
+  supersededDishLists,
+} from "@/components/genie/chat-state";
 import { appendUpdate, updateText } from "@/components/genie/live-tracking";
 import { pickStatusText } from "@/components/genie/group-picker";
 import type { OrderOutput } from "@/lib/commerce/schemas";
@@ -650,6 +657,40 @@ describe("yes buttons in the chat (awaitingConfirmation)", () => {
     expect(awaitingConfirmation([you("dosa"), previewed, you("add a coke"), genie(tool("add_to_cart"))])).toBe(false);
     expect(awaitingConfirmation([you("dosa"), previewed, you("yes"), genie(tool("place_order"))])).toBe(false);
     expect(awaitingConfirmation([you("dosa"), genie(tool("preview_order", true))])).toBe(false);
+  });
+});
+
+describe("one set of dishes per reply, and the group order button", () => {
+  const result = (toolName: string, data: object) => ({
+    type: "dynamic-tool" as const,
+    toolName,
+    toolCallId: `${toolName}-${Math.random()}`,
+    state: "output-available" as const,
+    input: {},
+    output: { content: [{ type: "text", text: JSON.stringify(data) }] },
+  });
+  const found = result("search_restaurants", { results: [{ restaurant_id: "R1" }] });
+  const empty = result("search_restaurants", { results: [] });
+  const menu = result("get_menu", { dishes: [{ dish_id: "D1" }] });
+  const text = { type: "text", text: "Try the khichdi." };
+  const genie = (...parts: unknown[]) => ({ id: `a${Math.random()}`, role: "assistant", parts }) as UIMessage;
+  const you = (said: string) =>
+    ({ id: `u${Math.random()}`, role: "user", parts: [{ type: "text", text: said }] }) as UIMessage;
+
+  it("keeps only the last dish list of a reply as a card", () => {
+    expect([...supersededDishLists(genie(found, found, menu, text))]).toEqual([0, 1]);
+    expect([...supersededDishLists(genie(found, text))]).toEqual([]);
+    // An empty search is one short line, not a list of dishes: it never hides or gets hidden.
+    expect([...supersededDishLists(genie(found, empty, text))]).toEqual([]);
+    expect([...supersededDishLists(genie(empty, found))]).toEqual([]);
+  });
+
+  it("offers the group order after a message about ordering together", () => {
+    const answered = genie({ type: "text", text: "Tap Order with friends." });
+    for (const said of ["can my friends add food?", "group order for the team", "dosto ke liye", "दोस्तों के साथ"])
+      expect(asksAboutGroupOrder([you(said), answered])).toBe(true);
+    expect(asksAboutGroupOrder([you("something light for lunch"), answered])).toBe(false);
+    expect(asksAboutGroupOrder([you("order with friends")])).toBe(false); // Genie hasn't answered yet
   });
 });
 

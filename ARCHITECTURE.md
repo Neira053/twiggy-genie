@@ -128,6 +128,8 @@ Postgres through Drizzle. The build applies the migrations and an idempotent see
 | Live tracking      | Server-Sent Events. Status is a function of time, so the stream sleeps until the next step; it closes at 50 s, inside the 60 s limit, and reconnects             |
 | Refunds            | `report_issue` runs `decideRefund`: the named dishes, or the whole order if it never arrived; nothing while on its way, after 2 days, or twice                   |
 | Group orders       | Friends pick under their own diet; the host adds picks through the host's own `add_to_cart`, so both profiles are checked                                        |
+| Quantity buttons   | − / + call the same cart API as `add_to_cart` (mode `set`); the cart's version changes, so the last preview's confirmation id stops working                      |
+| One list per reply | When Genie searches twice in one reply, only the last list shows as dish cards; the earlier ones stay in the tool trace                                          |
 | Voice              | The browser's speech recognition in Indian English or Hindi (the EN / हिं switch), and speech synthesis in the reply's language; only the text leaves the browser |
 | Time of day        | `meal-time.ts` picks the starters and tells Genie the part of the day                                                                                            |
 | Hindi and Hinglish | Genie replies in the user's language and always searches the menu in English; the yes gate understands "haan" and "हाँ", and refuses "nahi" and "नहीं"             |

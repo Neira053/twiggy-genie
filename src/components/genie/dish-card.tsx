@@ -7,8 +7,11 @@ import { useChatActions } from "./chat-actions";
 import { DietMark } from "./diet-mark";
 import { DishThumb } from "./dish-thumb";
 import { rupees } from "./format";
+import { QuantityStepper } from "./quantity-stepper";
 
 export type DishCardData = {
+  /** Set in the chat, so a dish already in the cart shows − n + instead of Add. */
+  id?: string;
   name: string;
   vegType: "veg" | "egg" | "nonveg";
   price: number;
@@ -76,6 +79,9 @@ export function DishCard({
   const chat = useChatActions();
   const add = onAdd ?? (chat ? () => chat.send(`Add 1 × ${dish.name} from ${restaurant}`) : undefined);
   const busy = onAdd ? adding : Boolean(chat?.busy);
+  const { id } = dish;
+  // In the chat, a dish already in the cart is changed in place, like the ticket's lines.
+  const inCart = !onAdd && chat && id ? chat.quantityInCart(id) : 0;
   const note = dietNote(dish);
   return (
     <li className="flex gap-4 py-4">
@@ -92,16 +98,27 @@ export function DishCard({
       </div>
       <div className="relative shrink-0 self-start pb-3.5">
         <DishThumb name={dish.name} className="h-24 w-28 rounded-xl sm:h-28 sm:w-32" />
-        {add && canOrder && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={add}
-            aria-label={`Add ${dish.name} to cart`}
-            className={cn(buttonVariants({ size: "sm" }), "absolute inset-x-2.5 bottom-0 shadow-sm")}
-          >
-            <PlusIcon className="size-3.5" aria-hidden /> Add
-          </button>
+        {inCart > 0 && chat && id ? (
+          <QuantityStepper
+            name={dish.name}
+            quantity={inCart}
+            onChange={(q) => chat.setQuantity(id, q)}
+            disabled={chat.busy || chat.savingDish !== null}
+            className="absolute inset-x-2.5 bottom-0 justify-between shadow-sm"
+          />
+        ) : (
+          add &&
+          canOrder && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={add}
+              aria-label={`Add ${dish.name} to cart`}
+              className={cn(buttonVariants({ size: "sm" }), "absolute inset-x-2.5 bottom-0 shadow-sm")}
+            >
+              <PlusIcon className="size-3.5" aria-hidden /> Add
+            </button>
+          )
         )}
       </div>
     </li>

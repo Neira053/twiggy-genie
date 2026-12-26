@@ -27,6 +27,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 - **Orders only after a yes.** `place_order` needs a one-time confirmation id from the preview, and Genie's own gate waits for a plain yes in a later turn.
 - **The whole brief:** all mandatory parts (M1–M6), all good-to-haves (G1–G3) and four bonuses: voice ordering (in English or Hindi), Hinglish and Hindi, group orders and suggestions for the time of day.
 - **Plus customer support:** a missing dish is refunded by rules in code; "where's my refund?" tracks it.
+- **Quick edits without typing:** − / + on the order ticket and on dish cards already in the cart, through the same cart checks; a change after the preview means a fresh preview before any yes.
 
 <table>
 <tr>
@@ -34,7 +35,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 <td width="50%"><img src="docs/screenshots/refund.jpg" alt="A support ticket with a 184 rupee refund processing for a missing Kadai Paneer"><br><b>Refunds by the rules.</b> The missing dish is refunded at the price paid, and never twice.</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Tap <i>Order with friends</i> in the order panel and share the link; friends only see dishes that fit their own diet.</td>
+<td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Tap <i>Order with friends</i> in the order panel (or under Genie's reply when you mention friends) and share the link; friends only see dishes that fit their own diet.</td>
 <td><img src="docs/screenshots/voice.jpg" alt="The message box filling with spoken words while the mic is listening"><br><b>Voice ordering.</b> Speak in English or Hindi (the EN / हिं switch); replies are read aloud in their own language. Starters follow the time of day.</td>
 </tr>
 </table>

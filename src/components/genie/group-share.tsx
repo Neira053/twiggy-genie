@@ -9,6 +9,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { GroupOutput } from "@/lib/commerce/groups";
+import { readError } from "./cart-edits";
 import { useChatActions } from "./chat-actions";
 import { hasItems, type Ticket } from "./order-ticket";
 import { Note } from "./note";
@@ -16,23 +17,15 @@ import { Note } from "./note";
 const REFRESH_MS = 5_000;
 const noSubscribe = () => () => {};
 
-async function readError(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null);
-  return body?.error?.message ?? "That didn't work. Please try again.";
-}
+/** Anchor for "Order with friends" in the chat: it scrolls the panel here. */
+export const GROUP_ORDER_ID = "group-order-share";
 
-export function GroupShare({ ticket, onCartChanged }: { ticket: Ticket; onCartChanged: () => void }) {
-  const chat = useChatActions();
+/** The host's group order: loaded on mount, followed every few seconds while it's open. */
+export function useGroupOrder(onCartChanged: () => void) {
   const [group, setGroup] = useState<GroupOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState(false);
-  const origin = useSyncExternalStore(
-    noSubscribe,
-    () => window.location.origin,
-    () => "",
-  );
 
   // Pick up a group already shared (e.g. after a reload), then follow friends' picks while it's open.
   const open = group !== null;
@@ -79,6 +72,21 @@ export function GroupShare({ ticket, onCartChanged }: { ticket: Ticket; onCartCh
     onCartChanged();
   }
 
+  return { group, error, added, pending, start, stop, addPicks };
+}
+
+export type GroupOrder = ReturnType<typeof useGroupOrder>;
+
+export function GroupShare({ ticket, groupOrder }: { ticket: Ticket; groupOrder: GroupOrder }) {
+  const chat = useChatActions();
+  const { group, error, added, pending, start, stop, addPicks } = groupOrder;
+  const [copied, setCopied] = useState(false);
+  const origin = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.origin,
+    () => "",
+  );
+
   async function copy(url: string) {
     await navigator.clipboard.writeText(url);
     setCopied(true);
@@ -90,7 +98,7 @@ export function GroupShare({ ticket, onCartChanged }: { ticket: Ticket; onCartCh
     // Always shown once the cart is known, so people can find it; it needs a dish, since the restaurant comes from the cart.
     const empty = !hasItems(ticket.cart);
     return (
-      <div className="space-y-2">
+      <div id={GROUP_ORDER_ID} className="scroll-mt-4 space-y-2">
         <Button variant="outline" size="sm" onClick={start} disabled={pending || empty}>
           <UsersIcon className="size-4" aria-hidden /> Order with friends
         </Button>
@@ -107,8 +115,9 @@ export function GroupShare({ ticket, onCartChanged }: { ticket: Ticket; onCartCh
   const done = group.picks.filter((p) => p.status !== "pending");
   return (
     <section
+      id={GROUP_ORDER_ID}
       aria-labelledby="group-order"
-      className="space-y-3 rounded-xl border border-line bg-paper px-3 py-3 text-sm"
+      className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-paper px-3 py-3 text-sm"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="group-order" className="font-semibold">

@@ -91,6 +91,7 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
                 restaurant={r.name}
                 canOrder={r.is_open}
                 dish={{
+                  id: d.dish_id,
                   name: d.name,
                   vegType: d.veg_type,
                   price: d.price,
@@ -135,6 +136,7 @@ function MenuCard({ data }: { data: GetMenuOutput }) {
             restaurant={data.name}
             canOrder={data.can_order}
             dish={{
+              id: d.dish_id,
               name: d.name,
               vegType: d.veg_type,
               price: d.price,

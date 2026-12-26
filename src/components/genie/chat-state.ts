@@ -42,6 +42,37 @@ export function placedOrderId(messages: UIMessage[]): string | null {
   return null;
 }
 
+const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+
+// Friends, group, team, colleagues, flatmates; "dost" and दोस्त for Hinglish and Hindi.
+const GROUP_WORDS = /\b(friends?|group|team|colleagues?|roommates?|flatmates?|dost\w*)\b|दोस्त/i;
+
+/** Genie has answered a message about ordering together, so the chat offers the group order button. */
+export function asksAboutGroupOrder(messages: UIMessage[]): boolean {
+  if (messages.at(-1)?.role !== "assistant") return false;
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  return lastUser !== undefined && GROUP_WORDS.test(textOf(lastUser));
+}
+
+const DISH_LISTS = new Set(["search_restaurants", "get_menu"]);
+
+/** A finished search with results, or a menu. */
+function listsDishes(part: UIMessage["parts"][number]): boolean {
+  if (!isToolUIPart(part) || part.state !== "output-available" || isToolError(part.output)) return false;
+  if (!DISH_LISTS.has(getToolOrDynamicToolName(part))) return false;
+  const data = readableToolOutput(part.output) as { results?: unknown[]; dishes?: unknown[] } | null;
+  return (data?.results?.length ?? data?.dishes?.length ?? 0) > 0;
+}
+
+/**
+ * Parts of one reply whose dishes stay in the trace: when Genie looked more than
+ * once, only the last list shows, the one its words recommend from.
+ */
+export function supersededDishLists(message: UIMessage): Set<number> {
+  const lists = message.parts.flatMap((p, i) => (listsDishes(p) ? [i] : []));
+  return new Set(lists.slice(0, -1));
+}
+
 /** All the words of one reply, for reading it aloud (tool cards are left out). */
 export function replyText(message: UIMessage): string {
   return message.parts

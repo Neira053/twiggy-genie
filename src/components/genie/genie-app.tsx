@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
-import { ArrowUpIcon, ChevronDownIcon, MicIcon, SquareIcon, Volume2Icon } from "lucide-react";
+import { ArrowUpIcon, ChevronDownIcon, MicIcon, SquareIcon, UsersIcon, Volume2Icon } from "lucide-react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -15,15 +15,17 @@ import type { Profile } from "@/lib/commerce/users";
 import { cn } from "@/lib/utils";
 import type { Favourite } from "@/lib/commerce/history";
 import { STARTERS, type MealTime } from "@/lib/genie/meal-time";
-import { ChatActionsProvider } from "./chat-actions";
+import { useCartEdits } from "./cart-edits";
+import { ChatActionsProvider, type ChatActions } from "./chat-actions";
 import { PastOrders } from "./past-orders";
 import { ChatMessage } from "./chat-message";
 import { DietMark } from "./diet-mark";
 import { GenieMark, Wordmark } from "./genie-mark";
-import { GroupShare } from "./group-share";
+import { GROUP_ORDER_ID, GroupShare, useGroupOrder, type GroupOrder } from "./group-share";
 import { Note } from "./note";
-import { OrderTicket, ticketSummary, useTicket } from "./order-ticket";
+import { hasItems, OrderTicket, ticketSummary, useTicket, type QuantityEdits, type Ticket } from "./order-ticket";
 import {
+  asksAboutGroupOrder,
   awaitingConfirmation,
   chatErrorText,
   CUT_SHORT_TEXT,
@@ -70,12 +72,22 @@ function ProfileChips({ profile }: { profile: Profile }) {
   );
 }
 
-/** The yellow panel: who you're ordering for and the live ticket. On phones it folds into a top bar. */
-function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: number }) {
-  // Friends' picks change the cart outside the chat, so the panel can refresh itself too.
-  const [cartChanges, setCartChanges] = useState(0);
-  const ticket = useTicket(refreshKey + cartChanges);
-  const [open, setOpen] = useState(false);
+/** The yellow panel: who you're ordering for and the live ticket. Below 768px it folds into a top bar. */
+function OrderPanel({
+  profile,
+  ticket,
+  edits,
+  groupOrder,
+  open,
+  onToggle,
+}: {
+  profile: Profile;
+  ticket: Ticket;
+  edits: QuantityEdits;
+  groupOrder: GroupOrder;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const router = useRouter();
 
   async function signOut() {
@@ -85,15 +97,18 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
   }
 
   return (
-    <aside className="bg-honey text-ink lg:flex lg:w-[23rem] lg:shrink-0 lg:flex-col" aria-label="Your order">
-      <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6 lg:pt-6 lg:pb-5">
+    <aside
+      className="bg-honey text-ink md:flex md:w-[21rem] md:shrink-0 md:flex-col lg:w-[23rem]"
+      aria-label="Your order"
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-6 md:pt-6 md:pb-5">
         <Wordmark />
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={onToggle}
           aria-expanded={open}
           aria-controls="order-panel"
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "lg:hidden")}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "md:hidden")}
         >
           {ticketSummary(ticket)}
           <ChevronDownIcon className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
@@ -102,15 +117,15 @@ function OrderPanel({ profile, refreshKey }: { profile: Profile; refreshKey: num
       <div
         id="order-panel"
         className={cn(
-          "max-h-[70dvh] space-y-5 overflow-y-auto px-4 pb-4 lg:flex lg:max-h-none lg:flex-1 lg:flex-col lg:px-6 lg:pb-6",
+          "max-h-[70dvh] space-y-5 overflow-y-auto px-4 pb-4 md:flex md:max-h-none md:flex-1 md:flex-col md:px-6 md:pb-6",
           !open && "hidden",
         )}
       >
         <ProfileChips profile={profile} />
-        <OrderTicket ticket={ticket} />
-        <GroupShare ticket={ticket} onCartChanged={() => setCartChanges((n) => n + 1)} />
+        <OrderTicket ticket={ticket} edits={edits} />
+        <GroupShare ticket={ticket} groupOrder={groupOrder} />
         <PastOrders ticket={ticket} />
-        <nav className="-ml-3 flex gap-1 lg:mt-auto">
+        <nav className="-ml-3 flex gap-1 md:mt-auto">
           <Button asChild variant="ghost" size="sm">
             <Link href="/settings">Settings</Link>
           </Button>
@@ -208,7 +223,17 @@ export function GenieApp({
   const cartToolResults = useMemo(() => countCartToolResults(messages), [messages]);
   // The order placed in this chat streams its progress in; each step also refreshes the ticket.
   const liveUpdates = useOrderUpdates(useMemo(() => placedOrderId(messages), [messages]));
-  const ticketRefreshKey = cartToolResults + liveUpdates.length;
+  // Friends' picks change the cart outside the chat, so the ticket can refresh itself too.
+  const [cartChanges, setCartChanges] = useState(0);
+  const { ticket, showCart } = useTicket(cartToolResults + liveUpdates.length + cartChanges);
+  const groupOrder = useGroupOrder(() => setCartChanges((n) => n + 1));
+  const [panelOpen, setPanelOpen] = useState(false);
+  // Changing a quantity after Genie's preview makes that preview stale: Genie shows the order again first.
+  const [editedAt, setEditedAt] = useState(-1);
+  const cartEdits = useCartEdits((cart) => {
+    showCart(cart);
+    setEditedAt(messages.length);
+  });
 
   const conversation = useRef<StickToBottomContext>(null);
 
@@ -225,8 +250,26 @@ export function GenieApp({
     void conversation.current?.scrollToBottom();
   }
 
+  /** Opens the panel at the group order, starting one when there's a dish to order from. */
+  function orderWithFriends() {
+    setPanelOpen(true);
+    if (!groupOrder.group && hasItems(ticket.cart)) void groupOrder.start();
+    // On phones the panel has only just unfolded: scroll once it has rendered.
+    requestAnimationFrame(() => document.getElementById(GROUP_ORDER_ID)?.scrollIntoView({ block: "nearest" }));
+  }
+
   // GenieApp re-renders on every streamed token anyway, so a fresh object costs nothing.
-  const chatActions = { send, busy };
+  const chatActions: ChatActions = {
+    send,
+    busy,
+    quantityInCart: (dishId) => ticket.cart?.items.find((i) => i.dish_id === dishId)?.quantity ?? 0,
+    setQuantity: cartEdits.setQuantity,
+    savingDish: cartEdits.saving,
+    orderWithFriends,
+  };
+  const confirming = !busy && awaitingConfirmation(messages);
+  const previewStale = editedAt >= messages.length;
+  const friendsLabel = groupOrder.group ? "See your group order" : "Order with friends";
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -242,8 +285,15 @@ export function GenieApp({
 
   return (
     <ChatActionsProvider value={chatActions}>
-      <div className="flex h-dvh flex-col lg:flex-row">
-        <OrderPanel profile={profile} refreshKey={ticketRefreshKey} />
+      <div className="flex h-dvh flex-col md:flex-row">
+        <OrderPanel
+          profile={profile}
+          ticket={ticket}
+          edits={{ setQuantity: cartEdits.setQuantity, saving: cartEdits.saving, disabled: busy }}
+          groupOrder={groupOrder}
+          open={panelOpen}
+          onToggle={() => setPanelOpen((o) => !o)}
+        />
 
         <section className="flex min-h-0 flex-1 flex-col" aria-label="Chat with Genie">
           <Conversation contextRef={conversation}>
@@ -256,11 +306,29 @@ export function GenieApp({
               <LiveTracking updates={liveUpdates} />
               {status === "submitted" && <p className="pl-10 text-sm text-pencil">Genie is thinking...</p>}
               {/* Inside the conversation, so they scroll with it and never cover Genie's last words. */}
-              {!busy && awaitingConfirmation(messages) && (
+              {confirming && !previewStale && (
                 <div className="flex flex-wrap gap-2 pl-10">
                   <Button onClick={() => send("Yes, place it")}>Yes, place it</Button>
                   <Button variant="outline" onClick={() => send("No, I want to change something")}>
                     Change something
+                  </Button>
+                  <Button variant="outline" onClick={orderWithFriends}>
+                    <UsersIcon className="size-4" aria-hidden /> {friendsLabel}
+                  </Button>
+                </div>
+              )}
+              {confirming && previewStale && (
+                <div className="flex flex-wrap items-center gap-2 pl-10">
+                  <p className="text-sm text-pencil">You changed your order.</p>
+                  <Button onClick={() => send("I changed my order. Show me the updated order.")}>
+                    Show the updated order
+                  </Button>
+                </div>
+              )}
+              {!busy && !confirming && asksAboutGroupOrder(messages) && (
+                <div className="pl-10">
+                  <Button variant="outline" onClick={orderWithFriends}>
+                    <UsersIcon className="size-4" aria-hidden /> {friendsLabel}
                   </Button>
                 </div>
               )}
@@ -282,6 +350,11 @@ export function GenieApp({
                 >
                   Try again
                 </Button>
+              </Note>
+            )}
+            {cartEdits.error && (
+              <Note role="alert" className="px-3 py-2 text-sm">
+                {cartEdits.error}
               </Note>
             )}
             {voice.error && (

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import type { CartOutput, OrderOutput } from "@/lib/commerce/schemas";
 import { cn } from "@/lib/utils";
 import { DietMark } from "./diet-mark";
 import { rupees } from "./format";
 import { Note } from "./note";
+import { QuantityStepper } from "./quantity-stepper";
 import { Stamp } from "./stamp";
 
 const STEP_LABEL: Record<string, string> = {
@@ -39,7 +40,7 @@ const isActive = (order: OrderOutput | null) =>
  * Genie runs a tool that touches the cart, and every few seconds while an order
  * is on its way.
  */
-export function useTicket(refreshKey: number): Ticket {
+export function useTicket(refreshKey: number): { ticket: Ticket; showCart: (cart: CartOutput) => void } {
   const [ticket, setTicket] = useState<Ticket>({ cart: null, order: null, orders: [] });
   const [pollTick, setPollTick] = useState(0);
 
@@ -60,8 +61,21 @@ export function useTicket(refreshKey: number): Ticket {
     return () => clearInterval(timer);
   }, [orderActive]);
 
-  return ticket;
+  // A cart the API just returned shows at once; the re-read after it makes any older response stale.
+  const showCart = useCallback((cart: CartOutput) => {
+    setTicket((t) => ({ ...t, cart }));
+    setPollTick((t) => t + 1);
+  }, []);
+
+  return { ticket, showCart };
 }
+
+/** Lets the ticket's lines change quantities (only in the chat app). */
+export type QuantityEdits = {
+  setQuantity: (dishId: string, quantity: number) => void;
+  saving: string | null;
+  disabled: boolean;
+};
 
 /** One short line for the phone's top bar, e.g. "Your order, ₹544" or "On its way, 12 min". */
 export function ticketSummary({ cart, order }: Ticket): string {
@@ -90,20 +104,29 @@ export function TicketLine({
   );
 }
 
-function CartLines({ cart }: { cart: CartOutput }) {
+function CartLines({ cart, edits }: { cart: CartOutput; edits?: QuantityEdits }) {
   return (
     <>
       <p className="font-medium">{cart.restaurant?.name}</p>
-      <div className="space-y-1.5">
+      <ul className="space-y-2.5">
         {cart.items.map((item) => (
-          <TicketLine key={item.dish_id} amount={rupees(item.line_total)}>
-            <DietMark type={item.veg_type} className="translate-y-0.5" />
-            <span>
-              {item.quantity} × {item.name}
-            </span>
-          </TicketLine>
+          <li key={item.dish_id} className="space-y-1.5">
+            <TicketLine amount={rupees(item.line_total)}>
+              <DietMark type={item.veg_type} className="translate-y-0.5" />
+              <span>{edits ? item.name : `${item.quantity} × ${item.name}`}</span>
+            </TicketLine>
+            {edits && (
+              <QuantityStepper
+                name={item.name}
+                quantity={item.quantity}
+                onChange={(q) => edits.setQuantity(item.dish_id, q)}
+                disabled={edits.disabled || edits.saving !== null}
+                className="ml-6"
+              />
+            )}
+          </li>
         ))}
-      </div>
+      </ul>
       <div className="border-t border-dashed border-line pt-3">
         <TicketLine amount={rupees(cart.total)} className="font-display text-xl font-bold">
           Total
@@ -166,14 +189,22 @@ function OrderLines({ order }: { order: OrderOutput }) {
 }
 
 /** The paper ticket: the cart while you're choosing, then the latest order and its progress. */
-export function OrderTicket({ ticket, className }: { ticket: Ticket; className?: string }) {
+export function OrderTicket({
+  ticket,
+  edits,
+  className,
+}: {
+  ticket: Ticket;
+  edits?: QuantityEdits;
+  className?: string;
+}) {
   const { cart, order } = ticket;
   const heading = hasItems(cart) ? "Your order" : order ? "Latest order" : "Your order";
   return (
     <div className={cn("ticket-edge space-y-4 rounded-t-lg bg-paper px-5 pt-4 text-sm text-ink", className)}>
       <h2 className="text-base font-semibold">{heading}</h2>
       {hasItems(cart) ? (
-        <CartLines cart={cart} />
+        <CartLines cart={cart} edits={edits} />
       ) : order ? (
         <OrderLines order={order} />
       ) : (

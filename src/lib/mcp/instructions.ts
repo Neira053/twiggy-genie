@@ -7,7 +7,7 @@ export const SERVER_INSTRUCTIONS = `
 Twiggy lets you order food for the signed-in user (their diet, allergens, city, address and budget come from their Twiggy profile).
 
 Typical flow:
-1. search_restaurants: turn the request into filters ("under 300" -> max_price 300, "in 30 minutes" -> max_eta_minutes 30, "spicy" -> min_spice 4, "mild" -> max_spice 2, "no peanuts" -> exclude_allergens ["peanut"]).
+1. search_restaurants: turn the request into filters ("under 300" -> max_price 300, "in 30 minutes" -> max_eta_minutes 30, "spicy" -> min_spice 4, "mild" -> max_spice 2, "light" or "healthy" -> cuisine "Healthy" with max_spice 2 (if that's empty, max_spice 2 alone), "no peanuts" -> exclude_allergens ["peanut"]).
 2. get_menu if you need more dishes from one restaurant.
 3. add_to_cart (use mode "set" to change a quantity, e.g. "make it two"; quantity 0 removes a dish).
 4. preview_order, then show the user the items, total, ETA and address, and ask them to confirm.
