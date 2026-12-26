@@ -9,7 +9,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 
 [![CI](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Neira053/twiggy-genie/actions/workflows/ci.yml)
 [![Live app](https://img.shields.io/badge/live-vercel-140F1F?style=flat-square&logo=vercel)](https://twiggy-genie-ten-dun.vercel.app)
-[![Live evals](https://img.shields.io/badge/live%20evals-23%2F25%2C%200%20violations-FEDB71?style=flat-square)](EVALS.md)
+[![Live evals](https://img.shields.io/badge/live%20evals-25%2F25%2C%200%20violations-FEDB71?style=flat-square)](EVALS.md)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-FEDB71?style=flat-square)](#connect-an-mcp-client)
 [![Next.js](https://img.shields.io/badge/Next.js-16-140F1F?style=flat-square&logo=nextdotjs)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
@@ -34,7 +34,7 @@ A commerce API, an MCP server and a chat agent that share one set of rules, in o
 <td width="50%"><img src="docs/screenshots/refund.jpg" alt="A support ticket with a 184 rupee refund processing for a missing Kadai Paneer"><br><b>Refunds by the rules.</b> The missing dish is refunded at the price paid, and never twice.</td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Friends pick from a shared link, and only see dishes that fit their own diet.</td>
+<td><img src="docs/screenshots/group-order.jpg" alt="A friend's view of a group order: their pick waiting for the host, and a menu filtered for their diet"><br><b>Group orders.</b> Tap <i>Order with friends</i> in the order panel and share the link; friends only see dishes that fit their own diet.</td>
 <td><img src="docs/screenshots/voice.jpg" alt="The message box filling with spoken words while the mic is listening"><br><b>Voice ordering.</b> Speak in English or Hindi (the EN / हिं switch); replies are read aloud in their own language. Starters follow the time of day.</td>
 </tr>
 </table>
@@ -165,13 +165,13 @@ npm run eval -- --base-url https://twiggy-genie-ten-dun.vercel.app --ids 1-25 --
 
 Or on GitHub: **Actions → Evals**. Each intent gets a fresh user and a scripted customer, and is judged on what happened (tool calls, cart, orders, profile), not on wording.
 
-Latest run: intents 1–25 on the live app, commit `5e7fda0`, Gemini's free tier.
+Latest run: intents 1–25 on the live app, commit `89bba37`, Gemini's free tier.
 
-| Task success | Constraint violations | Tool calls per intent | Latency per turn     | Cost                |
-| ------------ | --------------------- | --------------------- | -------------------- | ------------------- |
-| 23/25 (92%)  | 0                     | 2.8                   | 3.5 s avg, 8.2 s p95 | $0 on the free tier |
+| Task success | Constraint violations | Tool calls per intent | Latency per turn     | Cost                                     |
+| ------------ | --------------------- | --------------------- | -------------------- | ---------------------------------------- |
+| 25/25 (100%) | 0                     | 3.0                   | 2.7 s avg, 5.0 s p95 | $0.21 at list price; $0 on the free tier |
 
-Both misses (#3, #15) were the free tier turning requests away mid-turn. The run before, 25/25 (about $0.22 at paid list prices), came before support and refunds. Every intent, the judge's rules and each run: [EVALS.md](EVALS.md).
+The run before was 23/25: the free model tier turned two requests away mid-turn, so the client now retries when only read-only tools had run. Every intent, the judge's rules, each run and four live conversation checks (refunds, multi-turn edits, Hindi, food Twiggy can't serve): [EVALS.md](EVALS.md).
 
 **One failure and what changed.** "A dessert under 150" in Mumbai, which has no dessert places, ended with Genie ordering a Dabeli. The prompt now says to tell the user nothing matches and never swap the kind of food unless they choose it. That exposed a judge bug: earlier passes for biryani in Pune and Delhi, which have none, were substitutes too, so the judge now checks named dishes against the dataset.
 

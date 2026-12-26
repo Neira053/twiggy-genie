@@ -55,9 +55,11 @@ function SearchCard({ data }: { data: SearchRestaurantsOutput }) {
       <Panel className="text-pencil">
         {data.no_match
           ? `No "${data.ignored_search_terms.join(" ")}" on Twiggy in ${data.city}.`
-          : `Nothing matched in ${data.city}.`}
+          : data.blocked_for_safety.dish_count > 0 || data.closed_restaurants_matching.length > 0
+            ? `Nothing you can order in ${data.city}.`
+            : `Nothing matched in ${data.city}.`}
         {data.closed_restaurants_matching.length > 0 &&
-          ` ${data.closed_restaurants_matching.map((r) => r.name).join(", ")} is closed right now.`}
+          ` ${data.closed_restaurants_matching.map((r) => r.name).join(", ")} ${data.closed_restaurants_matching.length === 1 ? "is" : "are"} closed right now.`}
         {data.blocked_for_safety.dish_count > 0 &&
           ` ${plural(data.blocked_for_safety.dish_count, "dish")} left out for your diet or allergies.`}
       </Panel>

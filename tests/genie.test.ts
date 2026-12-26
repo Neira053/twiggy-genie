@@ -32,7 +32,7 @@ import { EMPTY_HISTORY, summarizeHistory } from "@/lib/commerce/history";
 import { buildSystemPrompt, historySection } from "@/lib/genie/prompt";
 import { mealTimeAt, STARTERS } from "@/lib/genie/meal-time";
 import { reorderText } from "@/components/genie/past-orders";
-import { orderStatusText } from "@/components/genie/format";
+import { orderStatusText, plural } from "@/components/genie/format";
 import { scriptedModel, type ScriptedStep } from "./helpers/scripted-model";
 
 afterAll(async () => {
@@ -781,6 +781,7 @@ describe("voice ordering", () => {
     expect(speakableText("कुल **₹184** है। ऑर्डर कर दूँ?")).toBe("कुल 184 रुपये है। ऑर्डर कर दूँ?");
     expect(speechLang("कुल 184 रुपये है")).toBe("hi-IN");
     expect(speechLang("kuch spicy chahiye")).toBe("en-IN");
+    expect([plural(1, "dish"), plural(14, "dish"), plural(2, "item")]).toEqual(["1 dish", "14 dishes", "2 items"]);
     expect(speakableText("   ")).toBe("");
   });
 
@@ -889,9 +890,12 @@ describe("suggestions for the time of day (India time)", () => {
     );
     expect(prompt).toMatch(/Local time: .*7:30.*\(dinner time\)/);
     expect(prompt).toMatch(/fit the time of day/);
+    // Group orders live in the order panel; Genie points there.
+    expect(prompt).toMatch(/tap "Order with friends" in the order panel/);
     // Nothing matches: say so, offer the closest kind as a question, and show nothing else until they agree.
+    expect(prompt).toMatch(/isn't available, say so plainly .* show nothing else: no second search, no other dishes/);
     expect(prompt).toMatch(/search_restaurants sets no_match/);
-    expect(prompt).toMatch(/Don't search for or show other food until they say yes/);
+    expect(prompt).toMatch(/search again only after they say yes/);
     // Language: Hindi gets Hindi, Hinglish gets Hinglish, and tools are always searched in English.
     expect(prompt).toMatch(/Hindi in Devanagari .* gets Hindi in Devanagari/);
     expect(prompt).toMatch(/Tool inputs are always in English.*"पनीर".*is searched as "paneer"/);

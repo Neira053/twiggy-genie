@@ -86,12 +86,17 @@ export function GroupShare({ ticket, onCartChanged }: { ticket: Ticket; onCartCh
   }
 
   if (!group) {
-    if (!hasItems(ticket.cart)) return null;
+    if (ticket.cart === null) return null; // still loading: don't flash "add a dish first"
+    // Always shown once the cart is known, so people can find it; it needs a dish, since the restaurant comes from the cart.
+    const empty = !hasItems(ticket.cart);
     return (
       <div className="space-y-2">
-        <Button variant="outline" size="sm" onClick={start} disabled={pending}>
+        <Button variant="outline" size="sm" onClick={start} disabled={pending || empty}>
           <UsersIcon className="size-4" aria-hidden /> Order with friends
         </Button>
+        {empty && (
+          <p className="text-xs text-pencil">Add a dish first, then share a link so friends can pick theirs.</p>
+        )}
         {error && <Note role="alert">{error}</Note>}
       </div>
     );

@@ -141,7 +141,7 @@ Postgres through Drizzle. The build applies the migrations and an idempotent see
 - **End to end over HTTP**: REST and MCP as black boxes, with the official MCP SDK clients
 - **Live**: the MCP Inspector drives a full order on the deployed app (GitHub Actions)
 
-The evals run 25 sample intents on the live app with the real model, judged on facts. The latest run: 23/25, 0 violations; both misses were the free model tier turning requests away. **One failure and what changed**: "a dessert under 150" in Mumbai, which has none, got a Dabeli. The prompt now says to say nothing matches rather than swap the kind of food, and the judge now checks named dishes against the dataset. Details: [EVALS.md](EVALS.md).
+The evals run 25 sample intents on the live app with the real model, judged on facts. The latest run: 25/25, 0 violations. **One failure and what changed**: "a dessert under 150" in Mumbai, which has none, got a Dabeli. The prompt now says to say nothing matches rather than swap the kind of food, and the judge now checks named dishes against the dataset. Details: [EVALS.md](EVALS.md).
 
 ## Deployment
 

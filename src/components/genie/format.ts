@@ -2,7 +2,9 @@
 
 export const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** "1 dish", "14 dishes", "2 items". */
+export const plural = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : /(s|sh|ch|x|z)$/.test(word) ? "es" : "s"}`;
 
 /** "2:41 pm", in India time. */
 export const clockTime = (iso: string) =>
